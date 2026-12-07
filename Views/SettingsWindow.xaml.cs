@@ -177,7 +177,7 @@ namespace MasselGUARD.Views
             ApplyFeatureStubs();
 
             if (tab == "General")    { RefreshFeatureControls(); RefreshGroupList(); }
-            if (tab == "Tunnels")    { RefreshGroupList(); SyncArMode(); SyncKsMode(); SyncSkipTunnelValidation(); SyncCapStyle(); }
+            if (tab == "Tunnels")    { RefreshGroupList(); SyncArMode(); SyncKsMode(); SyncEndpointIp(); SyncSkipTunnelValidation(); SyncCapStyle(); }
             if (tab == "Wifi")       { RefreshAutomationControls(); ApplyFeatureSectionVisibility(); }
             if (tab == "Dns")        { RefreshDnsControls(); RefreshDnsLeakSection(); }
             if (tab == "Appearance") { PopulateThemePicker(); }
@@ -248,6 +248,7 @@ namespace MasselGUARD.Views
             L(ArModeOff, "AutoReconnectMode"); D(ArModePerTunnel, "AutoReconnectMode"); D(ArModeAlways, "AutoReconnectMode");
             L(KsModePerTunnel, "KillSwitchMode"); D(KsModeAlways, "KillSwitchMode");
             L(SkipTunnelValidationToggle, "SkipTunnelValidation");
+            L(GlobalEndpointIpBox, "EndpointIpVersion");
 
             // DNS
             L(ShowDnsIndicatorToggle, "ShowDnsIndicator");
@@ -2671,6 +2672,23 @@ namespace MasselGUARD.Views
                 _draft.KillSwitchMode = tag;
         }
 
+        private void SyncEndpointIp()
+        {
+            if (GlobalEndpointIpBox == null) return;
+            _loading = true;
+            var wanted = Services.EndpointResolver.Normalize(_draft.EndpointIpVersion);
+            GlobalEndpointIpBox.SelectedItem = GlobalEndpointIpBox.Items
+                .OfType<System.Windows.Controls.ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == wanted);
+            _loading = false;
+        }
+
+        private void GlobalEndpointIp_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (_loading) return;
+            if (GlobalEndpointIpBox.SelectedItem is System.Windows.Controls.ComboBoxItem { Tag: string tag })
+                _draft.EndpointIpVersion = tag;
+        }
+
         private void SyncCapStyle()
         {
             if (CapStyleRings == null || CapStyleBars == null) return;
@@ -3010,6 +3028,7 @@ namespace MasselGUARD.Views
             _main.ConfigSvc.Config.DnsLeakWarnToast    = _draft.DnsLeakWarnToast;
             _main.ConfigSvc.Config.KillSwitchMode      = _draft.KillSwitchMode;
             _main.ConfigSvc.Config.SkipTunnelValidation = _draft.SkipTunnelValidation;
+            _main.ConfigSvc.Config.EndpointIpVersion   = _draft.EndpointIpVersion;
             _main.ConfigSvc.Config.CapIndicatorStyle   = _draft.CapIndicatorStyle;
             _main.ConfigSvc.Config.TrustedNetworks     = _draft.TrustedNetworks;
             _main.ConfigSvc.Config.PrimaryNetworkMode  = _draft.PrimaryNetworkMode;
@@ -3086,6 +3105,7 @@ namespace MasselGUARD.Views
             Check("Show DNS indicator",    before.ShowDnsIndicator,      after.ShowDnsIndicator);
             Check(Lang.T("SettingsKillSwitchModeTitle"),      before.KillSwitchMode,        after.KillSwitchMode);
             Check(Lang.T("SettingsAutoReconnectModeTitle"),   before.AutoReconnectMode,     after.AutoReconnectMode);
+            Check(Lang.T("EndpointIpLabel"),                  before.EndpointIpVersion,     after.EndpointIpVersion);
             Check("Font override",         before.FontOverrideEnabled,   after.FontOverrideEnabled);
             Check("Font family",           before.FontOverrideFamily,    after.FontOverrideFamily);
             Check("Font size",             before.FontOverrideSize,      after.FontOverrideSize);

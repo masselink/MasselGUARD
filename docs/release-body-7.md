@@ -13,9 +13,10 @@ Choose whether a tunnel reaches its server over IPv4 or IPv6, and use the kill s
 ## Highlights
 
 **Endpoint IP version**
-When a server's name has both an IPv4 and an IPv6 address, WireGuard for Windows always takes IPv4. Each local tunnel now has a choice, under *Endpoint* in the tunnel editor:
+When a server's name has both an IPv4 and an IPv6 address, WireGuard for Windows always takes IPv4. You can now choose, globally (Settings > WireGuard) or per tunnel (under *Endpoint* in the tunnel editor; the default there is *Use global setting*):
 - **WireGuard default (IPv4 first):** as before.
 - **Prefer IPv6:** IPv6 when there is an address and a route to it, otherwise IPv4.
+- **IPv6 only:** IPv6, or no connection. The log says why.
 - **Let Windows decide:** the first address Windows returns.
 
 MasselGUARD does not fall back on its own: if a tunnel connects but passes no traffic over IPv6, switch back to the default.

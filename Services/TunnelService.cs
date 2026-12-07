@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Microsoft.Win32;
@@ -191,13 +192,15 @@ namespace MasselGUARD.Services
             // Endpoint names are looked up here (service mode: in the service) when the tunnel prefers an
             // IP version, or the kill switch needs the address for its firewall rule.
             bool killSwitch = _ks != null && ShouldKillSwitch(stored, cfg);
-            var ipVersion = EndpointResolver.Normalize(stored.EndpointIpVersion);
+            var ipVersion = EndpointResolver.Effective(stored.EndpointIpVersion, cfg.EndpointIpVersion);
             string endpoints = "";
+            var endpointWarnings = new List<string>();
             if (viaStore == null)
             {
                 var prepared = EndpointResolver.Prepare(plaintext, ipVersion, killSwitch);
                 foreach (var line in prepared.Notes) _log.Info(line);
                 foreach (var line in prepared.Warnings) _log.Warn(line);
+                if (prepared.Refusal != null) { _log.Warn(prepared.Refusal); return false; }
                 plaintext = prepared.Conf;
                 endpoints = prepared.AddressList ?? "";
 
@@ -223,8 +226,9 @@ namespace MasselGUARD.Services
                 _log.Info($"Connecting local tunnel: {stored.Name}");
                 string err;
                 bool ok2 = viaStore != null
-                    ? viaStore.ConnectStored(stored.Name, baseConf, split, ipVersion, killSwitch, msg => _log.Debug(msg), out endpoints, out err)
+                    ? viaStore.ConnectStored(stored.Name, baseConf, split, ipVersion, killSwitch, msg => _log.Debug(msg), out endpoints, out endpointWarnings, out err)
                     : _ops.Connect(stored.Name, tempPath, msg => _log.Debug(msg), out err);
+                foreach (var line in endpointWarnings) _log.Warn(line);
                 if (ok2)
                 {
                     _log.Ok($"Connected: {stored.Name}");
@@ -246,6 +250,8 @@ namespace MasselGUARD.Services
                     }
                     return true;
                 }
+                // Refused by the IP version setting (service mode): not a driver problem.
+                if (err.StartsWith(EndpointResolver.RefusalPrefix, StringComparison.Ordinal)) { _log.Warn(err); return false; }
                 _log.Warn($"TunnelDll: {err}");
                 WarnIfCloudSyncedInstall();
                 return false;

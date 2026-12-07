@@ -70,7 +70,8 @@ namespace MasselGUARD.Services
             var err = RpcValidator.Conf(final);
             if (err != null) return RpcResponse.Fail(err);
             var endpoints = EndpointResolver.Prepare(final, ipVersion, needAddresses || killSwitch != null);
-            foreach (var line in endpoints.Notes.Concat(endpoints.Warnings)) log?.Invoke(line);
+            foreach (var line in endpoints.Notes) log?.Invoke(line);
+            if (endpoints.Refusal != null) return RpcResponse.Fail(endpoints.Refusal);
             final = endpoints.Conf;
             var (path, cleanup) = stage(name, final);
             using (cleanup)
@@ -78,7 +79,7 @@ namespace MasselGUARD.Services
                 bool ok = tunnels.Connect(name, path, _ => { }, out var cerr);
                 if (ok && killSwitch != null)
                     killSwitch.Enable(name, endpoints.AddressList, Split.KillSwitchBypassRanges(split));
-                return new RpcResponse { Ok = ok, Flag = ok, Error = cerr ?? "", Text = endpoints.AddressList ?? "" };
+                return new RpcResponse { Ok = ok, Flag = ok, Error = cerr ?? "", Text = endpoints.AddressList ?? "", Warnings = endpoints.Warnings.ToList() };
             }
         }
     }

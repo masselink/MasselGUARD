@@ -378,6 +378,10 @@ namespace MasselGUARD.Models
         /// </summary>
         public string KillSwitchMode { get; set; } = "per-tunnel";
 
+        // ── Endpoint IP version ───────────────────────────────────────────────
+        /// <summary>"default" | "ipv6" | "ipv6only" | "windows" - for tunnels set to "global".</summary>
+        public string EndpointIpVersion { get; set; } = "default";
+
         // ── Validation ────────────────────────────────────────────────────────
         /// <summary>
         /// Bypass switch for pre-flight WireGuard config validation.

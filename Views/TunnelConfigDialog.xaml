@@ -177,8 +177,10 @@
                                        Style="{StaticResource FormLabel}"/>
                             <ComboBox x:Name="EndpointIpBox" Margin="0,0,0,4"
                                       FontFamily="{DynamicResource Theme.FontFamily}" FontSize="11">
+                                <ComboBoxItem Tag="global" Content="{Binding [EndpointIpGlobal], Source={x:Static local:Lang.Instance}}"/>
                                 <ComboBoxItem Tag="default" Content="{Binding [EndpointIpDefault], Source={x:Static local:Lang.Instance}}"/>
                                 <ComboBoxItem Tag="ipv6" Content="{Binding [EndpointIpPreferV6], Source={x:Static local:Lang.Instance}}"/>
+                                <ComboBoxItem Tag="ipv6only" Content="{Binding [EndpointIpV6Only], Source={x:Static local:Lang.Instance}}"/>
                                 <ComboBoxItem Tag="windows" Content="{Binding [EndpointIpWindows], Source={x:Static local:Lang.Instance}}"/>
                             </ComboBox>
                             <TextBlock Text="{Binding [EndpointIpHint], Source={x:Static local:Lang.Instance}}"

@@ -99,8 +99,9 @@ namespace MasselGUARD.Models
         public List<string> SplitRanges { get; set; } = new();
 
         /// <summary>Which address of a dual-stack endpoint name to use (local tunnels):
-        /// "default" (WireGuard: IPv4 first) | "ipv6" (prefer IPv6) | "windows" (Windows order).</summary>
-        public string EndpointIpVersion { get; set; } = "default";
+        /// "global" (follow AppConfig.EndpointIpVersion) | "default" (WireGuard: IPv4 first) | "ipv6" (prefer IPv6) |
+        /// "ipv6only" (IPv6 or no connection) | "windows" (Windows order).</summary>
+        public string EndpointIpVersion { get; set; } = "global";
         /// <summary>Forward-looking per-app split (absolute exe paths). Serialized and
         /// round-tripped in 4.0.0 but UNUSED/hidden - reserved so the WinDivert backend
         /// needs no schema change.</summary>

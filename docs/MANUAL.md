@@ -228,10 +228,11 @@ Select a tunnel and use **Export** to hand it to another device or keep a backup
 
 ### Endpoint IP version (IPv4 or IPv6)
 
-When the endpoint is a host name with both an IPv4 and an IPv6 address, WireGuard uses IPv4. **Endpoint IP version** on the Fields tab changes that for local tunnels:
+When the endpoint is a host name with both an IPv4 and an IPv6 address, WireGuard uses IPv4. **Endpoint IP version** changes that for local tunnels. Set it globally under Settings > WireGuard; each tunnel, on the Fields tab, follows that (**Use global setting**, the default) or has its own choice:
 
 - **WireGuard default (IPv4 first)** - the behaviour above.
-- **Prefer IPv6** - IPv6 when the name has such an address and this PC has a route to it, otherwise IPv4.
+- **Prefer IPv6** - IPv6 when the name has such an address and this PC has a route to it, otherwise IPv4, with a warning in the log.
+- **IPv6 only** - IPv6, or no connection: the log says that the setting prevents connecting.
 - **Let Windows decide** - the first address in the order Windows returns.
 
 The name is looked up when the tunnel connects. A route does not guarantee that the server can be reached over it: if the tunnel shows as connected but passes no traffic after choosing IPv6, switch back to the default. Companion tunnels are resolved by the WireGuard app, so the setting does not apply to them.
@@ -517,6 +518,7 @@ Below: **Credits & license**, and **What's New** - the release notes, fetched li
 - **Tunnel groups** - add, rename, colour, hide/show, set a startup default, reorder, delete
 - **Auto-reconnect** - Off / Per tunnel / Always (default Always) - see [§30](#30-auto-reconnect)
 - **Kill switch** - Per tunnel (default) / Always - see [§29](#29-kill-switch)
+- **Endpoint IP version** - the global choice for tunnels set to *Use global setting* - see [Endpoint IP version](#endpoint-ip-version-ipv4-or-ipv6)
 - **Config validation** - checks configs (keys, addresses, CIDRs, MTU, ports, endpoint) before connecting; **Skip config validation globally** is a last resort for unusual configs
 - **Display** - *Always hide tunnel count*, *Hide empty tunnel groups*
 

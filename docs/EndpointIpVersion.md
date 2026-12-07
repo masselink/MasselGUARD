@@ -4,7 +4,10 @@
 
 ## In short
 
-If your server's host name has both an IPv4 and an IPv6 address, you can now choose which one a tunnel uses. The setting is called **Endpoint IP version**, you find it under **Endpoint** on the **Fields** tab of the tunnel editor, and it is set per tunnel.
+If your server's host name has both an IPv4 and an IPv6 address, you can choose which one a tunnel uses. The setting is called **Endpoint IP version**. There is one **global** setting, and each tunnel either follows it or has its own choice.
+
+- **Global:** Settings > WireGuard > **Endpoint IP version**. It starts as *WireGuard default (IPv4 first)*.
+- **Per tunnel:** under **Endpoint** on the **Fields** tab of the tunnel editor. It starts as *Use global setting*.
 
 This is about the **outer** connection: how your encrypted packets travel to the server. It does not change what goes **through** the tunnel. A tunnel that connects over IPv4 can still carry IPv6 traffic, and the other way round; that is decided by the `Address` and `AllowedIPs` lines in the config.
 
@@ -18,15 +21,17 @@ You might want IPv6 when, for example:
 - the server is easier to reach, or faster, over IPv6;
 - you want to test the IPv6 side of your server.
 
-## The three choices
+## The choices
 
 | Choice | Which address is used |
 |---|---|
-| **WireGuard default (IPv4 first)** | IPv4 if the name has one, otherwise IPv6. This is how it worked before, and it is what existing tunnels use. |
-| **Prefer IPv6** | IPv6 if the name has one **and** this PC has a route to it, otherwise the same as the default. |
+| **Use global setting** (tunnels only) | Whatever the global setting says. This is what new and existing tunnels use. |
+| **WireGuard default (IPv4 first)** | IPv4 if the name has one, otherwise IPv6. This is how it worked before. |
+| **Prefer IPv6** | IPv6 if the name has one **and** this PC has a route to it, otherwise IPv4. The log warns when it uses IPv4. |
+| **IPv6 only** | IPv6 if the name has one and this PC has a route to it. Otherwise the tunnel **does not connect**, and the log says why. |
 | **Let Windows decide** | The first address in the order Windows returns. Windows ranks addresses by its own rules, which take your network into account. |
 
-The setting only matters for a **host name**. If the endpoint is already an IP address (`203.0.113.5:51820` or `[2001:db8::5]:51820`), that address is used.
+The setting only matters for a **host name**, also with *IPv6 only*. If the endpoint is already an IP address (`203.0.113.5:51820` or `[2001:db8::5]:51820`), that address is used.
 
 ## How it works
 
@@ -38,7 +43,15 @@ Your stored config keeps the host name, so exports and edits are unchanged. The 
 
 With the default choice and no kill switch, MasselGUARD does not look up anything: WireGuard gets your config as it is.
 
-If the lookup fails, the host name is left in place and WireGuard tries it itself, which means its own IPv4-first choice applies to that connection.
+If the lookup fails, the host name is left in place and WireGuard tries it itself, which means its own IPv4-first choice applies to that connection. With **IPv6 only**, the tunnel does not connect instead.
+
+## When IPv6 only refuses
+
+The activity log shows this at the **Normal** level:
+
+> Not connecting: no usable IPv6 address for vpn.example.com. An IPv4 address is available, but the Endpoint IP version setting (IPv6 only) prevents connecting.
+
+To connect anyway, choose **Prefer IPv6** or the default, for that tunnel or globally. `MasselGUARDcli connect` prints the same message and exits with `1`.
 
 ## With the kill switch
 
@@ -63,7 +76,7 @@ Set the log level to **Enhanced** (Settings > Activity log), then connect.
 - Without the background service: `Endpoint vpn.example.com -> 2001:db8::5`
 - With the background service: `Endpoint address: 2001:db8::5`
 
-With **Prefer IPv6** and no usable IPv6 address, the log without the service also says `No reachable IPv6 address for vpn.example.com; using IPv4.`
+With **Prefer IPv6** and no usable IPv6 address, the log also warns, at the Normal level: `No usable IPv6 address for vpn.example.com; using IPv4.`
 
 With the kill switch on, you can look at the firewall rule in an elevated PowerShell:
 
@@ -83,14 +96,14 @@ Resolve-DnsName vpn.example.com
 |---|---|
 | Connected, but no traffic after choosing IPv6 | A route exists but the server cannot be reached over it: the server does not listen on IPv6, or a firewall in between drops it. Switch back to the default. MasselGUARD does not fall back by itself. |
 | Still IPv4 with **Prefer IPv6** | The name has no IPv6 (`AAAA`) record, or this PC has no IPv6 route. Check with `Resolve-DnsName`. |
-| The setting seems to have no effect with the background service | The installed service is older than the app. Update it, for example by installing the new version over the old one. |
+| The setting seems to have no effect, or `invalid endpoint IP version`, with the background service | The installed service is older than the app. Update it, for example by installing the new version over the old one. |
 | The setting is not shown | The tunnel is a companion tunnel. The WireGuard app resolves those itself. |
 
 ## Command line and files
 
-- `MasselGUARDcli info <name>` shows `Endpoint IP:` when the setting is not the default; with `--json` the field is `endpoint_ip`.
+- `MasselGUARDcli info <name>` shows `Endpoint IP:` when the tunnel has its own choice or the global one is not the default; with `--json`, `endpoint_ip` is the mode in use and `endpoint_ip_setting` the tunnel's choice.
 - `MasselGUARDcli connect` follows the setting.
-- A tunnel export with MasselGUARD settings carries it as `# MasselGUARD-EndpointIpVersion: ipv6` (or `windows`). Other WireGuard clients ignore the line.
-- In `config.json` it is `EndpointIpVersion`: `default`, `ipv6` or `windows`.
+- A tunnel export with MasselGUARD settings carries a tunnel's own choice as `# MasselGUARD-EndpointIpVersion: ipv6` (or `default`, `ipv6only`, `windows`); *Use global setting* is not written. Other WireGuard clients ignore the line.
+- In `config.json` it is `EndpointIpVersion`: globally `default`, `ipv6`, `ipv6only` or `windows`; per tunnel also `global`.
 
 For the implementation, see [Reference, section 46](Reference.md#46-endpoint-resolution).

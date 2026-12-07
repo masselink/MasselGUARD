@@ -3,9 +3,10 @@
 You can now choose whether a tunnel reaches its server over **IPv4 or IPv6**, and the **kill switch** handles endpoints given as a host name. [Endpoint IP version explained](EndpointIpVersion.md).
 
 ### Endpoint IP version
-- **A new setting per tunnel**, under *Endpoint* in the tunnel editor, for server names that have both IPv4 and IPv6 addresses:
-  - **WireGuard default (IPv4 first)** - as before.
-  - **Prefer IPv6** - IPv6 when there is an address and a route to it, otherwise IPv4.
+- **A new setting** for server names that have both IPv4 and IPv6 addresses. Set it globally (Settings > WireGuard); each tunnel follows it (**Use global setting**) or has its own choice under *Endpoint* in the tunnel editor:
+  - **WireGuard default (IPv4 first)** - as before, and the global default.
+  - **Prefer IPv6** - IPv6 when there is an address and a route to it, otherwise IPv4, with a warning in the log.
+  - **IPv6 only** - IPv6, or no connection, with a log message saying the setting prevents it.
   - **Let Windows decide** - the first address Windows returns.
 - Works with and without the background service, and when automation runs while the window is closed.
 - Travels with tunnel export and import, and `MasselGUARDcli info` shows it.

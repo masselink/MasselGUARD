@@ -95,7 +95,7 @@ namespace MasselGUARD.Services
                               ? t.SplitMode : null,
                 SplitRanges = (t.SplitRanges != null && t.SplitRanges.Count > 0)
                               ? new List<string>(t.SplitRanges) : null,
-                EndpointIpVersion = EndpointResolver.Normalize(t.EndpointIpVersion) is var v && v != EndpointResolver.Default
+                EndpointIpVersion = EndpointResolver.NormalizeChoice(t.EndpointIpVersion) is var v && v != EndpointResolver.Global
                               ? v : null,
             };
 
@@ -118,7 +118,7 @@ namespace MasselGUARD.Services
                 if (PostDisconnectScript != null) t.PostDisconnectScript = PostDisconnectScript;
                 if (SplitMode            != null) t.SplitMode            = SplitMode;
                 if (SplitRanges          != null) t.SplitRanges          = SplitRanges;
-                if (EndpointIpVersion    != null) t.EndpointIpVersion    = EndpointResolver.Normalize(EndpointIpVersion);
+                if (EndpointIpVersion    != null) t.EndpointIpVersion    = EndpointResolver.NormalizeChoice(EndpointIpVersion);
             }
         }
 
@@ -419,6 +419,12 @@ namespace MasselGUARD.Services
             var v6Dst = new StoredTunnel { Name = "v2" };
             ParseImportText(v6Text).settings?.ApplyTo(v6Dst);
             Check("ipversion-roundtrip", v6Dst.EndpointIpVersion == "ipv6", v6Text);
+
+            // "default" is a choice of its own: it overrides the global setting, so it is exported.
+            var defText = BuildExportText(conf, TunnelSettings.From(new StoredTunnel { Name = "d", EndpointIpVersion = "default" }));
+            var defDst = new StoredTunnel { Name = "d2" };
+            ParseImportText(defText).settings?.ApplyTo(defDst);
+            Check("ipversion-explicit-default-roundtrip", defDst.EndpointIpVersion == "default", defText);
 
             return (passed, failed, failures);
         }

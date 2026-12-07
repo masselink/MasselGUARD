@@ -36,7 +36,7 @@ namespace MasselGUARD.Services
             "Rules", "TunnelGroups", "DefaultGroup",
             "DefaultAction", "DefaultTunnel", "OpenWifiTunnel", "TrustedNetworks", "ManualMode",
             "PrimaryNetworkMode", "SimpleWifiMode", "HeadlessAutomation", "NetworkChangeNotify",
-            "AutoReconnectMode", "KillSwitchMode", "SkipTunnelValidation",
+            "AutoReconnectMode", "KillSwitchMode", "SkipTunnelValidation", "EndpointIpVersion",
             "ShowDnsIndicator", "DnsLeakWarnLog", "DnsLeakWarnToast", "DnsTempOverrideEnabled", "BypassShortcut", "BypassShortcutGlobal", "BypassDefaultSeconds",
             "UpdateCheckFrequency",
             "ActiveTheme", "SystemThemeMode", "SharedThemesRepoUrl",

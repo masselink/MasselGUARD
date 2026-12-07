@@ -33,7 +33,7 @@ From 5 on a release is a single number (5, 6, 7...). The release tag and the ver
 ## 3. Open items
 
 ### A. Needs a live-tunnel check
-- **Endpoint IP version (7):** **Prefer IPv6** against a dual-stack server, with and without the background service.
+- **Endpoint IP version (7):** **Prefer IPv6** and **IPv6 only** against a dual-stack server, globally and per tunnel, with and without the background service; **IPv6 only** without IPv6 must refuse with the message in the Normal log.
 - **Kill switch tunnel traffic (7), real firewall:** with the tunnel up and the kill switch on, ping through it must keep answering, and an enabled `MasselGUARD_KS_Allow_WG_<name>` rule must exist (it was never created before 7).
 - **Kill switch across processes (7), real firewall:** `connect` in the CLI then `disconnect`; start the app while a CLI-connected tunnel is up (the rules stay); disconnect it from the app; `disconnect-all` after a reboot. Check that the previous outbound policy comes back each time.
 - **Kill switch with a host name endpoint (7):** traffic passes; also drop and reconnect while outbound traffic is blocked, to confirm the name lookup still works then.

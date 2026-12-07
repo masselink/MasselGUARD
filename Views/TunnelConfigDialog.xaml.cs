@@ -38,7 +38,7 @@ namespace MasselGUARD.Views
         // Day / week / month rows: "Use history" greys the cap box (see CapPeriodRow).
         private CapPeriodRow? _dailyRow, _weeklyRow, _monthlyRow;
         public string  ResultSplitMode         { get; private set; } = "off";
-        public string  ResultEndpointIpVersion { get; private set; } = Services.EndpointResolver.Default;
+        public string  ResultEndpointIpVersion { get; private set; } = Services.EndpointResolver.Global;
         public System.Collections.Generic.List<string> ResultSplitRanges { get; private set; } = new();
 
         private readonly string? _originalName;
@@ -304,20 +304,20 @@ namespace MasselGUARD.Views
                 PostDisconnectScript = CaptureScript(PostDisconnectBox, PostDisconnectEmbedBox, PostDisconnectEmbed),
                 SplitMode            = splitMode == "off" ? null : splitMode,
                 SplitRanges          = splitRanges.Count > 0 ? splitRanges : null,
-                EndpointIpVersion    = SelectedEndpointIp() is var ip && ip != Services.EndpointResolver.Default ? ip : null,
+                EndpointIpVersion    = SelectedEndpointIp() is var ip && ip != Services.EndpointResolver.Global ? ip : null,
             };
         }
 
         private void SelectEndpointIp(string? version)
         {
-            var wanted = Services.EndpointResolver.Normalize(version);
+            var wanted = Services.EndpointResolver.NormalizeChoice(version);
             EndpointIpBox.SelectedItem = EndpointIpBox.Items.OfType<System.Windows.Controls.ComboBoxItem>()
                 .FirstOrDefault(i => (string)i.Tag == wanted);
         }
 
         private string SelectedEndpointIp()
             => (EndpointIpBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag as string
-               ?? Services.EndpointResolver.Default;
+               ?? Services.EndpointResolver.Global;
 
         /// <summary>
         /// Apply settings parsed from the Raw tab back onto the form controls, so

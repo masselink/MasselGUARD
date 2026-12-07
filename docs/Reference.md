@@ -939,11 +939,16 @@ Facts worth knowing when reading the code elsewhere in this reference:
 
 `tunnel.dll` resolves a peer's host name itself and always takes an IPv4 address when there is one. `Services/EndpointResolver` (pure apart from the lookup and the route check, CLI-shared, self-tested) can do the lookup first and write the address into the temporary config:
 
-| `StoredTunnel.EndpointIpVersion` | Address used |
+`StoredTunnel.EndpointIpVersion` is the tunnel's choice (`global` by default, else one of the modes below); `AppConfig.EndpointIpVersion` is the global mode. `EndpointResolver.Effective` combines them, and only the result travels to the service.
+
+| Mode | Address used |
 |---|---|
 | `default` | first IPv4, else first IPv6 (what `tunnel.dll` does) |
-| `ipv6` | first IPv6 with a route, else as `default` |
+| `ipv6` | first IPv6 with a route, else as `default`, with a warning |
+| `ipv6only` | first IPv6 with a route, else **refused** (also when the lookup fails) |
 | `windows` | first address in the order `GetAddrInfo` returns |
+
+A refusal starts with `EndpointResolver.RefusalPrefix`, which lets the window tell it from a driver error when it comes from the service. Literal IP endpoints are never refused.
 
 A host name is replaced only when the preference is not `default` or the kill switch is on for the tunnel; the stored config never changes. When the lookup fails the name stays, so `tunnel.dll` retries it, and with the kill switch on a warning is logged because there is no address for the firewall rule.
 
@@ -951,4 +956,4 @@ Direct mode does this in `TunnelService.Connect`. In service mode and headless a
 
 The service is part of the same executable, so window and service must be the same version for the preference to apply.
 
-Over `tunnel.connectstored` the service's lookup notes and warnings are not returned to the window, which logs the addresses (and warns when the kill switch has none). User-facing explanation: [`EndpointIpVersion.md`](EndpointIpVersion.md).
+Over `tunnel.connectstored` the lookup warnings come back in `Warnings` and a refusal in `Error`; the service's notes are not returned, and the window logs the addresses. User-facing explanation: [`EndpointIpVersion.md`](EndpointIpVersion.md).

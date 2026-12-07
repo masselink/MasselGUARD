@@ -711,6 +711,26 @@
                                 </StackPanel>
                             </Border>
 
+                            <!-- Endpoint IP version (global) -->
+                            <TextBlock Text="{Binding [EndpointIpLabel], Source={x:Static local:Lang.Instance}}"
+                                       Style="{StaticResource SettingsSectionHeader}"/>
+                            <Border Style="{StaticResource SettingsCard}" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding [SettingsEndpointIpDesc], Source={x:Static local:Lang.Instance}}"
+                                               FontFamily="{DynamicResource Theme.FontFamily}" FontSize="9"
+                                               Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"
+                                               Margin="0,0,0,8"/>
+                                    <ComboBox x:Name="GlobalEndpointIpBox" FontSize="11" HorizontalAlignment="Left" MinWidth="260"
+                                              FontFamily="{DynamicResource Theme.FontFamily}"
+                                              SelectionChanged="GlobalEndpointIp_Changed">
+                                        <ComboBoxItem Tag="default" Content="{Binding [EndpointIpDefault], Source={x:Static local:Lang.Instance}}"/>
+                                        <ComboBoxItem Tag="ipv6" Content="{Binding [EndpointIpPreferV6], Source={x:Static local:Lang.Instance}}"/>
+                                        <ComboBoxItem Tag="ipv6only" Content="{Binding [EndpointIpV6Only], Source={x:Static local:Lang.Instance}}"/>
+                                        <ComboBoxItem Tag="windows" Content="{Binding [EndpointIpWindows], Source={x:Static local:Lang.Instance}}"/>
+                                    </ComboBox>
+                                </StackPanel>
+                            </Border>
+
                             <!-- Config validation -->
                             <TextBlock Text="{Binding [SettingsConfigValidationTitle], Source={x:Static local:Lang.Instance}}"
                                        Style="{StaticResource SettingsSectionHeader}"/>

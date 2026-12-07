@@ -50,6 +50,7 @@ namespace MasselGUARD.Services
         public bool    Flag  { get; set; }
         public int     Count { get; set; }
         public string  Text  { get; set; } = "";
+        public List<string>? Warnings { get; set; }
 
         public static RpcResponse Fail(string error) => new() { Ok = false, Error = error };
     }
@@ -140,7 +141,7 @@ namespace MasselGUARD.Services
         }
 
         public static string? IpVersion(string? v) =>
-            v is null or EndpointResolver.Default or EndpointResolver.PreferV6 or EndpointResolver.Windows ? null : "invalid endpoint IP version";
+            v is null or EndpointResolver.Default or EndpointResolver.PreferV6 or EndpointResolver.OnlyV6 or EndpointResolver.Windows ? null : "invalid endpoint IP version";
 
         public static string? Bypass(List<string>? ranges)
         {
@@ -579,9 +580,10 @@ namespace MasselGUARD.Services
             return resp.Ok && resp.Flag;
         }
         public bool ConnectStored(string name, string baseConf, SplitConfig split, string ipVersion, bool needAddresses,
-                                  Action<string> log, out string endpoints, out string error)
+                                  Action<string> log, out string endpoints, out List<string> warnings, out string error)
         {
             endpoints = "";
+            warnings = new List<string>();
             log("Connecting through the MasselGUARD service (stored config)");
             var hash = FileTunnelStore.HashOf(baseConf);
             RpcResponse? Ask() => Call(new RpcRequest
@@ -600,6 +602,7 @@ namespace MasselGUARD.Services
             if (resp == null) { error = "MasselGUARD service not reachable: " + LastError; return false; }
             error = resp.Error;
             endpoints = resp.Text;
+            warnings = resp.Warnings ?? warnings;
             return resp.Ok && resp.Flag;
         }
 
@@ -693,7 +696,7 @@ namespace MasselGUARD.Services
             Check(RpcValidator.Families("both") == null && RpcValidator.Families("v6") == null && RpcValidator.Families("x; calc") != null, "families");
             Check(RpcValidator.Endpoint("203.0.113.5") == null && RpcValidator.Endpoint("2001:db8::1") == null && RpcValidator.Endpoint("a b") != null, "endpoint");
             Check(RpcValidator.Endpoint("203.0.113.5,2001:db8::1") == null && RpcValidator.Endpoint("203.0.113.5,calc") != null && RpcValidator.Endpoint("203.0.113.5,") != null, "endpoint: list");
-            Check(RpcValidator.IpVersion(null) == null && RpcValidator.IpVersion("ipv6") == null && RpcValidator.IpVersion("windows") == null && RpcValidator.IpVersion("x") != null, "ip version");
+            Check(RpcValidator.IpVersion(null) == null && RpcValidator.IpVersion("ipv6") == null && RpcValidator.IpVersion("windows") == null && RpcValidator.IpVersion("ipv6only") == null && RpcValidator.IpVersion("global") != null && RpcValidator.IpVersion("x") != null, "ip version");
             Check(RpcValidator.Bypass(new List<string> { "10.0.0.0/8", "fd00::/8" }) == null, "bypass: ok");
             Check(RpcValidator.Bypass(new List<string> { "10.0.0.0/8; calc" }) != null, "bypass: injection rejected");
             Check(RpcValidator.Bypass(Enumerable.Repeat("10.0.0.0/8", 300).ToList()) != null, "bypass: too many rejected");
@@ -795,12 +798,12 @@ namespace MasselGUARD.Services
                     {
                         srv7.Start();
                         var ops7 = new RpcOps(pipe7, f7);
-                        Check(ops7.ConnectStored("st3", conf7, new SplitConfig { Mode = "off" }, "default", false, _ => { }, out _, out var e7) && e7 == "", "stored pipe: first connect pushes the config, then connects");
+                        Check(ops7.ConnectStored("st3", conf7, new SplitConfig { Mode = "off" }, "default", false, _ => { }, out _, out _, out var e7) && e7 == "", "stored pipe: first connect pushes the config, then connects");
                         Check(store7.Get("st3") == conf7 && f7.Calls.Contains("tunnel.connect st3"), "stored pipe: config stored and connected");
                         f7.Calls.Clear();
-                        Check(ops7.ConnectStored("st3", conf7, new SplitConfig { Mode = "off" }, "default", false, _ => { }, out _, out _) && f7.Calls.Count == 1, "stored pipe: second connect needs no push");
+                        Check(ops7.ConnectStored("st3", conf7, new SplitConfig { Mode = "off" }, "default", false, _ => { }, out _, out _, out _) && f7.Calls.Count == 1, "stored pipe: second connect needs no push");
                         var changed = conf7.Replace("10.0.0.2", "10.0.0.3");
-                        Check(ops7.ConnectStored("st3", changed, new SplitConfig { Mode = "off" }, "default", false, _ => { }, out _, out _) && store7.Get("st3") == changed, "stored pipe: an edited config is pushed again");
+                        Check(ops7.ConnectStored("st3", changed, new SplitConfig { Mode = "off" }, "default", false, _ => { }, out _, out _, out _) && store7.Get("st3") == changed, "stored pipe: an edited config is pushed again");
                         ops7.PruneStored(new[] { "other" });
                         Check(store7.Get("st3") == null, "stored pipe: prune");
                     }

@@ -806,7 +806,8 @@ namespace MasselGUARD.Cli
                     last_connected = lastSession?.ConnectedAt.ToLocalTime().ToString("o"),
                     split_mode     = SplitModeActive(tunnel) ? tunnel.SplitMode : null,
                     split_ranges   = SplitModeActive(tunnel) ? tunnel.SplitRanges.ToArray() : null,
-                    endpoint_ip    = Services.EndpointResolver.Normalize(tunnel.EndpointIpVersion),
+                    endpoint_ip    = Services.EndpointResolver.Effective(tunnel.EndpointIpVersion, cfg.EndpointIpVersion),
+                    endpoint_ip_setting = Services.EndpointResolver.NormalizeChoice(tunnel.EndpointIpVersion),
                 });
             }
             else
@@ -822,9 +823,19 @@ namespace MasselGUARD.Cli
                     CliOutput.Info($"  Split:   {verb} - {string.Join(", ", tunnel.SplitRanges)}");
                 }
 
-                var endpointIp = Services.EndpointResolver.Normalize(tunnel.EndpointIpVersion);
-                if (endpointIp != Services.EndpointResolver.Default)
-                    CliOutput.Info($"  Endpoint IP: {(endpointIp == Services.EndpointResolver.PreferV6 ? "prefer IPv6" : "Windows order")}");
+                var endpointIp = Services.EndpointResolver.Effective(tunnel.EndpointIpVersion, cfg.EndpointIpVersion);
+                var fromGlobal = Services.EndpointResolver.NormalizeChoice(tunnel.EndpointIpVersion) == Services.EndpointResolver.Global;
+                if (!fromGlobal || endpointIp != Services.EndpointResolver.Default)
+                {
+                    var text = endpointIp switch
+                    {
+                        Services.EndpointResolver.PreferV6 => "prefer IPv6",
+                        Services.EndpointResolver.OnlyV6   => "IPv6 only",
+                        Services.EndpointResolver.Windows  => "Windows order",
+                        _                                  => "WireGuard default (IPv4 first)",
+                    };
+                    CliOutput.Info($"  Endpoint IP: {text}{(fromGlobal ? " (global setting)" : "")}");
+                }
 
                 if (lastSession != null)
                 {

@@ -178,7 +178,9 @@ namespace MasselGUARD.Services
             _log.Info($"Automation: connect {t.Name} ({reason})");
             bool ks = cfg.KillSwitchMode == "always" || t.KillSwitch;
             var resp = StoredConnect.Run(_store, _tunnels, ks ? _ks : null, _stage, t.Name, SplitConfig.From(t), expectedHash: null, tunnelAllowed: _tunnelAllowed,
-                                         ipVersion: t.EndpointIpVersion, log: line => _log.Info($"Automation: {line}"));
+                                         ipVersion: EndpointResolver.Effective(t.EndpointIpVersion, cfg.EndpointIpVersion),
+                                         log: line => _log.Info($"Automation: {line}"));
+            foreach (var line in resp.Warnings ?? new()) _log.Warn($"Automation: {line}");
             if (!resp.Ok || !resp.Flag) _log.Warn($"Automation: could not connect {t.Name}: {(resp.Error.Length > 0 ? resp.Error : "failed")}");
             else _log.Ok($"Automation: connected {t.Name}");
         }

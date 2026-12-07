@@ -322,13 +322,14 @@ The `Split:` line appears only when the tunnel has a route-based split configure
   "last_connected": "2026-06-02T09:31:00+02:00",
   "split_mode":     "exclude",
   "split_ranges":   ["192.168.1.0/24", "10.0.0.0/8"],
-  "endpoint_ip":    "ipv6"
+  "endpoint_ip":    "ipv6",
+  "endpoint_ip_setting": "global"
 }
 ```
 
 `split_mode` and `split_ranges` are `null` when the tunnel has no split configured.
 
-`endpoint_ip` is the tunnel's [endpoint IP version](EndpointIpVersion.md): `default` (IPv4 first), `ipv6` or `windows`. The text output shows an `Endpoint IP:` line only when it is not `default`. `connect` follows this setting.
+`endpoint_ip` is the [endpoint IP version](EndpointIpVersion.md) in use: `default` (IPv4 first), `ipv6` (prefer), `ipv6only` or `windows`. `endpoint_ip_setting` is the tunnel's own choice, where `global` follows the global setting. The text output shows an `Endpoint IP:` line when the tunnel has its own choice or the global one is not `default`. `connect` follows the setting; with `ipv6only` and no usable IPv6 it exits with `1` and says why.
 
 ---
 

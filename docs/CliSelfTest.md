@@ -7,7 +7,7 @@ MasselGUARDcli selftest
 ```
 
 ```
-✓ Self-test: 823 passed (CidrMath 18, EndpointResolver 15, KillSwitch 19, Backend 11, Export 8, DnsPolicy 20, NetworkMatcher 150, RuleTester 50, RuleEngine 37, RuleSimulator 20, TempOverride 18, CommandPipe 17, Shortcut 31, PrivilegedOps 10, PrivilegedRpc 147, DnsHoldKeeper 15, TunnelStore 15, AutostartRunKey 8, BypassPlan 15, InstallFiles 6, HeadlessPlanner 33, SecureFolders 23, UpdateChecker 25, BypassClient 10, DnsServerList 87, DnsProbe 15).
+✓ Self-test: 831 passed (CidrMath 18, EndpointResolver 22, KillSwitch 19, Backend 11, Export 9, DnsPolicy 20, NetworkMatcher 150, RuleTester 50, RuleEngine 37, RuleSimulator 20, TempOverride 18, CommandPipe 17, Shortcut 31, PrivilegedOps 10, PrivilegedRpc 147, DnsHoldKeeper 15, TunnelStore 15, AutostartRunKey 8, BypassPlan 15, InstallFiles 6, HeadlessPlanner 33, SecureFolders 23, UpdateChecker 25, BypassClient 10, DnsServerList 87, DnsProbe 15).
 ```
 
 ## Running it

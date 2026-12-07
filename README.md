@@ -61,7 +61,7 @@ Light and dark are both built in, and colours and section icons are themeable. I
 ### Tunnels
 - Connect / disconnect with live uptime, **groups** as colour-coded tabs, drag to reorder, pre/post scripts, and pre-flight config validation.
 - **Kill switch** per tunnel or global, via Windows Firewall; stale rules from a crash are cleaned up at startup.
-- **IPv4 or IPv6 to your server** - when the server's host name has both, keep WireGuard's IPv4-first choice, prefer IPv6 or follow Windows ([explained](docs/EndpointIpVersion.md)).
+- **IPv4 or IPv6 to your server** - when the server's host name has both, keep WireGuard's IPv4-first choice, prefer IPv6, use IPv6 only or follow Windows, globally or per tunnel ([explained](docs/EndpointIpVersion.md)).
 - **Auto-reconnect** after unexpected drops (3 attempts, backed off); intentional disconnects are never retried.
 - **Split tunneling** by IP range, and **data-usage caps** per day, week and month with bars or rings on each row (warn, or optionally disconnect at the cap).
 - **Export and import** a tunnel as plain, password-encrypted or QR, optionally with its MasselGUARD settings.

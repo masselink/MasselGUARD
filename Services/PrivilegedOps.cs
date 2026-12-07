@@ -44,7 +44,7 @@ namespace MasselGUARD.Services
     public interface IStoredConnectOps
     {
         bool ConnectStored(string name, string baseConf, SplitConfig split, string ipVersion, bool needAddresses,
-                           Action<string> log, out string endpoints, out string error);
+                           Action<string> log, out string endpoints, out List<string> warnings, out string error);
         /// <summary>Drops stored tunnels that no longer exist in the window's list.</summary>
         void PruneStored(IEnumerable<string> keepNames);
     }
