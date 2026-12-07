@@ -211,7 +211,7 @@
   "EndpointIpV6Only": "IPv6 uniquement",
   "SettingsEndpointIpDesc": "Utilisé par les tunnels réglés sur « Utiliser le réglage global ». S’applique lorsque le point de terminaison est un nom d’hôte.",
   "SettingsEndpointRefresh": "Revérifier l’adresse du serveur quand un tunnel ne répond plus",
-  "SettingsEndpointRefreshDesc": "Pour les points de terminaison donnés par un nom d’hôte : si des données partent mais que rien ne revient, une autre adresse du serveur est essayée sans déconnexion. S’applique dès la prochaine connexion, tant que MasselGUARD est ouvert.",
+  "SettingsEndpointRefreshDesc": "Pour les points de terminaison donnés par un nom d’hôte : si des données partent mais que rien ne revient, une autre adresse du serveur est essayée sans déconnexion. S’applique dès la prochaine connexion, tant que MasselGUARD est en cours d’exécution, même dans la zone de notification.",
   "SplitInvalidRange": "« {0} » n’est pas une plage d’IP valide. Utilisez la notation CIDR comme 192.168.1.0/24.",
   "SplitPreviewLabel": "AllowedIPs effectifs (aperçu)",
   "SplitPreviewBase": "Base (IP autorisées)",

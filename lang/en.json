@@ -208,7 +208,7 @@
   "EndpointIpV6Only": "IPv6 only",
   "SettingsEndpointIpDesc": "Used by tunnels set to \"Use global setting\". Applies when the endpoint is a host name.",
   "SettingsEndpointRefresh": "Re-check the server address when a tunnel stops answering",
-  "SettingsEndpointRefreshDesc": "For endpoints given as a host name: when data goes out but nothing comes back, another address of the server is tried without disconnecting. Applies from the next connect, while MasselGUARD is open.",
+  "SettingsEndpointRefreshDesc": "For endpoints given as a host name: when data goes out but nothing comes back, another address of the server is tried without disconnecting. Applies from the next connect, while MasselGUARD is running, also in the tray.",
   "SplitInvalidRange": "\"{0}\" is not a valid IP range. Use CIDR notation like 192.168.1.0/24.",
   "SplitPreviewLabel": "Effective AllowedIPs (preview)",
   "SplitPreviewBase": "Base (Allowed IPs)",

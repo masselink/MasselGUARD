@@ -208,7 +208,7 @@
   "EndpointIpV6Only": "仅 IPv6",
   "SettingsEndpointIpDesc": "用于选择“使用全局设置”的隧道。当端点为主机名时生效。",
   "SettingsEndpointRefresh": "隧道无响应时重新检查服务器地址",
-  "SettingsEndpointRefreshDesc": "适用于以主机名指定的端点：当数据发出却没有任何返回时，会在不断开连接的情况下尝试服务器的其他地址。从下次连接起生效，且需 MasselGUARD 处于打开状态。",
+  "SettingsEndpointRefreshDesc": "适用于以主机名指定的端点：当数据发出却没有任何返回时，会在不断开连接的情况下尝试服务器的其他地址。从下次连接起生效，且需 MasselGUARD 正在运行（最小化到托盘时也有效）。",
   "SplitInvalidRange": "“{0}”不是有效的 IP 范围。请使用 CIDR 表示法，如 192.168.1.0/24。",
   "SplitPreviewLabel": "有效 AllowedIPs（预览）",
   "SplitPreviewBase": "基础（允许的 IP）",

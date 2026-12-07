@@ -208,7 +208,7 @@
   "EndpointIpV6Only": "Yalnızca IPv6",
   "SettingsEndpointIpDesc": "\"Genel ayarı kullan\" seçili tüneller için. Uç nokta bir ana makine adı olduğunda geçerlidir.",
   "SettingsEndpointRefresh": "Tünel yanıt vermeyi bıraktığında sunucu adresini yeniden denetle",
-  "SettingsEndpointRefreshDesc": "Ana makine adıyla verilen uç noktalar için: veri gidip hiçbir şey dönmediğinde, bağlantı kesilmeden sunucunun başka bir adresi denenir. Bir sonraki bağlantıdan itibaren, MasselGUARD açıkken geçerlidir.",
+  "SettingsEndpointRefreshDesc": "Ana makine adıyla verilen uç noktalar için: veri gidip hiçbir şey dönmediğinde, bağlantı kesilmeden sunucunun başka bir adresi denenir. Bir sonraki bağlantıdan itibaren, MasselGUARD çalışırken, sistem tepsisindeyken de geçerlidir.",
   "SplitInvalidRange": "\"{0}\" geçerli bir IP aralığı değil. 192.168.1.0/24 gibi CIDR gösterimi kullanın.",
   "SplitPreviewLabel": "Etkin AllowedIPs (önizleme)",
   "SplitPreviewBase": "Temel (İzin verilen IP'ler)",

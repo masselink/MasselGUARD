@@ -4,7 +4,7 @@ You can now choose whether a tunnel reaches its server over **IPv4 or IPv6**, ha
 
 ### Re-check the server address
 - **New setting, off by default** (Settings > WireGuard): when a tunnel with a host name endpoint sends data and nothing comes back, another address of the server is tried without disconnecting, for example after moving to a network without IPv6.
-- Works while MasselGUARD is open. A full tunnel can only try the addresses known when it connected. [Details and limits](EndpointIpVersion.md#re-check-the-server-address).
+- Works while MasselGUARD is running, also in the tray. A full tunnel can only try the addresses known when it connected. [Details and limits](EndpointIpVersion.md#re-check-the-server-address).
 - `MasselGUARDcli info` shows the address, last handshake and byte counts of a running tunnel.
 
 ### Endpoint IP version

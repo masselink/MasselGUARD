@@ -95,7 +95,7 @@ After that it waits five minutes before another round. With the kill switch on, 
 
 **Limits**
 
-- It works while MasselGUARD is open, for tunnels that the app connected after you turned the setting on. Not for `MasselGUARDcli connect`, automation running while the window is closed, tunnels that were already up when the app started, or companion tunnels.
+- It works while MasselGUARD is running, also in the tray, for tunnels that the app connected after you turned the setting on. Not for `MasselGUARDcli connect`, automation by the background service after you have exited the app, tunnels that were already up when the app started, or companion tunnels.
 - A **full tunnel** (`AllowedIPs = 0.0.0.0/0`) that has stopped answering also blocks the new name lookup, so only the addresses saved at connect time can be tried. A new dynamic DNS address then needs a reconnect.
 - With the background service, the installed service must be the same version as the app.
 

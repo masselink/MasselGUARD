@@ -211,7 +211,7 @@
   "EndpointIpV6Only": "Nur IPv6",
   "SettingsEndpointIpDesc": "Für Tunnel mit der Auswahl „Globale Einstellung verwenden“. Gilt, wenn der Endpunkt ein Hostname ist.",
   "SettingsEndpointRefresh": "Serveradresse prüfen, wenn ein Tunnel nicht mehr antwortet",
-  "SettingsEndpointRefreshDesc": "Für Endpunkte mit Hostnamen: Wenn Daten gesendet werden, aber nichts zurückkommt, wird eine andere Adresse des Servers versucht, ohne den Tunnel zu trennen. Gilt ab der nächsten Verbindung, solange MasselGUARD geöffnet ist.",
+  "SettingsEndpointRefreshDesc": "Für Endpunkte mit Hostnamen: Wenn Daten gesendet werden, aber nichts zurückkommt, wird eine andere Adresse des Servers versucht, ohne den Tunnel zu trennen. Gilt ab der nächsten Verbindung, solange MasselGUARD läuft, auch im Infobereich.",
   "SplitInvalidRange": "„{0}“ ist kein gültiger IP-Bereich. Verwenden Sie CIDR-Notation wie 192.168.1.0/24.",
   "SplitPreviewLabel": "Effektive AllowedIPs (Vorschau)",
   "SplitPreviewBase": "Basis (Erlaubte IPs)",
