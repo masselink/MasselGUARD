@@ -4,6 +4,8 @@ Status 2026-10-07. Written so a fresh session can pick up without the history. R
 
 > **Update 2026-11-26:** 5 has been released (tag `5.0`). The code is now at **6 - Mending Meerkat** (see `docs/release-body-6.md`), not released yet. The rest of this file describes the state before the 5 release.
 
+> **Update 2026-12-07:** the code on `dev` is at **7 - Dual-stack Dolphin** (see `docs/release-body-7.md` and `docs/EndpointIpVersion.md`), not released yet. For the current state read [`HANDOVER.md`](../HANDOVER.md).
+
 ## 1. Where things stand
 
 - **4.6.0 - Wired Weasel** is released-ready and documented (`docs/WHATSNEW.md`, `docs/release-body-4.6.0.md`). Check whether it is pushed, tagged and published (`git log origin/main..main`) and whether the Scoop bucket was bumped.

@@ -45,10 +45,15 @@ namespace MasselGUARD.Services
 
         /// <param name="expectedHash">the base-config hash the caller expects (a different stored config = "stale"); null = take what is stored</param>
         /// <param name="killSwitch">non-null = enable the kill switch for this tunnel after a successful connect</param>
+        /// <param name="ipVersion">the tunnel's endpoint IP version preference (<see cref="EndpointResolver"/>)</param>
+        /// <param name="needAddresses">the caller enables the kill switch itself and needs the endpoint addresses</param>
+        /// <param name="log">receives what the endpoint lookup did</param>
+        /// <remarks>On success the reply's Text holds the endpoint addresses, comma-separated.</remarks>
         public static RpcResponse Run(ITunnelStore store, ITunnelOps tunnels, IKillSwitchOps? killSwitch,
                                       Func<string, string, (string path, IDisposable? cleanup)> stage,
                                       string name, SplitConfig split, string? expectedHash,
-                                      Func<string, bool>? tunnelAllowed = null)
+                                      Func<string, bool>? tunnelAllowed = null,
+                                      string? ipVersion = null, bool needAddresses = false, Action<string>? log = null)
         {
             if (RpcValidator.Name(name) != null) return RpcResponse.Fail("invalid tunnel name");
             // A service of that name that MasselGUARD did not create (WireGuard for Windows, ...) is not ours to stop or replace.
@@ -64,13 +69,16 @@ namespace MasselGUARD.Services
             }
             var err = RpcValidator.Conf(final);
             if (err != null) return RpcResponse.Fail(err);
+            var endpoints = EndpointResolver.Prepare(final, ipVersion, needAddresses || killSwitch != null);
+            foreach (var line in endpoints.Notes.Concat(endpoints.Warnings)) log?.Invoke(line);
+            final = endpoints.Conf;
             var (path, cleanup) = stage(name, final);
             using (cleanup)
             {
                 bool ok = tunnels.Connect(name, path, _ => { }, out var cerr);
                 if (ok && killSwitch != null)
-                    killSwitch.Enable(name, KillSwitchService.ParseEndpointIp(final), Split.KillSwitchBypassRanges(split));
-                return new RpcResponse { Ok = ok, Flag = ok, Error = cerr ?? "" };
+                    killSwitch.Enable(name, endpoints.AddressList, Split.KillSwitchBypassRanges(split));
+                return new RpcResponse { Ok = ok, Flag = ok, Error = cerr ?? "", Text = endpoints.AddressList ?? "" };
             }
         }
     }

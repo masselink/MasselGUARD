@@ -1229,6 +1229,7 @@ namespace MasselGUARD
                 MonthlyCapUseHistory = dlg.ResultMonthlyCapUseHistory,
                 SplitMode           = dlg.ResultSplitMode,
                 SplitRanges         = dlg.ResultSplitRanges,
+                EndpointIpVersion   = dlg.ResultEndpointIpVersion,
             };
             ConfigSvc.Config.Tunnels.Add(stored);
             ConfigSvc.Save();
@@ -1295,7 +1296,8 @@ namespace MasselGUARD
                     dailyUsesHistory: stored.DailyUsesHistory,
                     weeklyUsesHistory: stored.WeeklyUsesHistory,
                     monthlyUsesHistory: stored.MonthlyUsesHistory,
-                    historyMB: historyMB)
+                    historyMB: historyMB,
+                    existingEndpointIpVersion: stored.EndpointIpVersion)
                     { Owner = this }
                 : new Views.TunnelMetadataDialog(
                     stored.Name, stored.Group, stored.Notes,
@@ -1372,6 +1374,7 @@ namespace MasselGUARD
                 stored.MonthlyCapUseHistory = tcd.ResultMonthlyCapUseHistory;
                 stored.SplitMode      = tcd.ResultSplitMode;
                 stored.SplitRanges    = tcd.ResultSplitRanges;
+                stored.EndpointIpVersion = tcd.ResultEndpointIpVersion;
             }
             else if (dlg is Views.TunnelMetadataDialog tmd)
             {

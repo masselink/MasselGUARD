@@ -428,6 +428,8 @@ namespace MasselGUARD.Cli
         private static int CmdSelfTest(string[] args)
         {
             var (cidrPass, cidrFail, cidrFailures) = Services.CidrMath.RunSelfTest();
+            var (erPass,   erFail,   erFailures)   = Services.EndpointResolver.RunSelfTest();
+            var (ksPass,   ksFail,   ksFailures)   = Services.KillSwitchService.RunSelfTest();
             var (backPass, backFail, backFailures) = Services.RouteBasedBackend.SelfTest();
             var (expPass,  expFail,  expFailures)  = Services.TunnelExportService.SelfTest();
             var (dnsPass,  dnsFail,  dnsFailures)  = Services.DnsPolicy.RunSelfTest();
@@ -453,6 +455,8 @@ namespace MasselGUARD.Cli
             var (dpPass,   dpFail,   dpFailures)   = Services.DnsProbe.RunSelfTest();
 
             foreach (var f in cidrFailures) CliOutput.Error($"FAIL CidrMath {f}");
+            foreach (var f in erFailures)   CliOutput.Error($"FAIL EndpointResolver {f}");
+            foreach (var f in ksFailures)   CliOutput.Error($"FAIL KillSwitch {f}");
             foreach (var f in backFailures) CliOutput.Error($"FAIL Backend {f}");
             foreach (var f in expFailures)  CliOutput.Error($"FAIL Export {f}");
             foreach (var f in dnsFailures)  CliOutput.Error($"FAIL DnsPolicy {f}");
@@ -477,9 +481,9 @@ namespace MasselGUARD.Cli
             foreach (var f in dlFailures)   CliOutput.Error($"FAIL DnsServerList {f}");
             foreach (var f in dpFailures)   CliOutput.Error($"FAIL DnsProbe {f}");
 
-            int pass = cidrPass + backPass + expPass + dnsPass + netPass + rtPass + rePass + smPass + toPass + cpPass + scPass + opPass + rpPass + hkPass + tsPass + arPass + bpPass + ifPass + haPass + sfPass + ucPass + bcPass + dlPass + dpPass;
-            int fail = cidrFail + backFail + expFail + dnsFail + netFail + rtFail + reFail + smFail + toFail + cpFail + scFail + opFail + rpFail + hkFail + tsFail + arFail + bpFail + ifFail + haFail + sfFail + ucFail + bcFail + dlFail + dpFail;
-            if (fail == 0) CliOutput.Ok($"Self-test: {pass} passed (CidrMath {cidrPass}, Backend {backPass}, Export {expPass}, DnsPolicy {dnsPass}, NetworkMatcher {netPass}, RuleTester {rtPass}, RuleEngine {rePass}, RuleSimulator {smPass}, TempOverride {toPass}, CommandPipe {cpPass}, Shortcut {scPass}, PrivilegedOps {opPass}, PrivilegedRpc {rpPass}, DnsHoldKeeper {hkPass}, TunnelStore {tsPass}, AutostartRunKey {arPass}, BypassPlan {bpPass}, InstallFiles {ifPass}, HeadlessPlanner {haPass}, SecureFolders {sfPass}, UpdateChecker {ucPass}, BypassClient {bcPass}, DnsServerList {dlPass}, DnsProbe {dpPass}).");
+            int pass = cidrPass + erPass + ksPass + backPass + expPass + dnsPass + netPass + rtPass + rePass + smPass + toPass + cpPass + scPass + opPass + rpPass + hkPass + tsPass + arPass + bpPass + ifPass + haPass + sfPass + ucPass + bcPass + dlPass + dpPass;
+            int fail = cidrFail + erFail + ksFail + backFail + expFail + dnsFail + netFail + rtFail + reFail + smFail + toFail + cpFail + scFail + opFail + rpFail + hkFail + tsFail + arFail + bpFail + ifFail + haFail + sfFail + ucFail + bcFail + dlFail + dpFail;
+            if (fail == 0) CliOutput.Ok($"Self-test: {pass} passed (CidrMath {cidrPass}, EndpointResolver {erPass}, KillSwitch {ksPass}, Backend {backPass}, Export {expPass}, DnsPolicy {dnsPass}, NetworkMatcher {netPass}, RuleTester {rtPass}, RuleEngine {rePass}, RuleSimulator {smPass}, TempOverride {toPass}, CommandPipe {cpPass}, Shortcut {scPass}, PrivilegedOps {opPass}, PrivilegedRpc {rpPass}, DnsHoldKeeper {hkPass}, TunnelStore {tsPass}, AutostartRunKey {arPass}, BypassPlan {bpPass}, InstallFiles {ifPass}, HeadlessPlanner {haPass}, SecureFolders {sfPass}, UpdateChecker {ucPass}, BypassClient {bcPass}, DnsServerList {dlPass}, DnsProbe {dpPass}).");
             else           CliOutput.Error($"Self-test: {pass} passed, {fail} failed.");
             return fail == 0 ? 0 : 1;
         }
@@ -611,6 +615,10 @@ namespace MasselGUARD.Cli
                     Config              = TunnelService.EncryptConfig(patched),
                     Path                = null,   // use inline config
                     KillSwitch          = tunnel.KillSwitch,
+                    SplitMode           = tunnel.SplitMode,
+                    SplitRanges         = tunnel.SplitRanges,
+                    SplitApps           = tunnel.SplitApps,
+                    EndpointIpVersion   = tunnel.EndpointIpVersion,
                     PreConnectScript    = tunnel.PreConnectScript,
                     PostConnectScript   = tunnel.PostConnectScript,
                     PreDisconnectScript = tunnel.PreDisconnectScript,
@@ -627,7 +635,7 @@ namespace MasselGUARD.Cli
 
             bool ok = MakeTunnelService().Connect(tunnel, cfg, "CLI");
             if (ok)
-                PrintResult(quiet, json, "connected", $"Tunnel '{tunnel.Name}' connected.");
+                PrintResult(quiet, json, "connected", $"Tunnel '{tunnel.Name}' connected.{KillSwitchNote(tunnel.Name)}");
             else
                 PrintResult(quiet, json, "error", $"Failed to connect tunnel '{tunnel.Name}'.");
 
@@ -688,18 +696,34 @@ namespace MasselGUARD.Cli
             var tunnel = FindTunnel(cfg, name);
             if (tunnel == null)
             {
+                // A rawconnect without --save is not in the config, but its kill switch can outlive it.
+                if (ReleaseLeftover(name))
+                {
+                    PrintResult(quiet, json, "disconnected", $"Kill switch of '{name}' removed.");
+                    return 0;
+                }
                 PrintResult(quiet, json, "error", $"Tunnel '{name}' not found.");
                 return 1;
             }
 
             if (!IsActive(tunnel))
             {
+                if (ReleaseLeftover(tunnel.Name))
+                {
+                    PrintResult(quiet, json, "disconnected",
+                        $"Tunnel '{tunnel.Name}' was already disconnected; its kill switch is removed.");
+                    return 0;
+                }
                 PrintResult(quiet, json, "already_disconnected",
                     $"Tunnel '{tunnel.Name}' is already disconnected.");
                 return 2;
             }
 
-            MakeTunnelService().Disconnect(tunnel);
+            if (!MakeTunnelService().Disconnect(tunnel))
+            {
+                PrintResult(quiet, json, "error", $"Failed to disconnect tunnel '{tunnel.Name}'.");
+                return 1;
+            }
             PrintResult(quiet, json, "disconnected", $"Tunnel '{tunnel.Name}' disconnected.");
             return 0;
         }
@@ -715,7 +739,22 @@ namespace MasselGUARD.Cli
 
             var active = tunnels.Where(t => IsActive(t)).ToList();
 
-            if (active.Count == 0)
+            var svc = MakeTunnelService();
+            int done = active.Count(t => svc.Disconnect(t));
+
+            // Without --group this is also the way out when a kill switch outlived its tunnel.
+            int released = group == null ? LeftoverKillSwitches().Count(ReleaseLeftover) : 0;
+            var note = released > 0 ? $" Removed {released} leftover kill switch(es)." : "";
+            // Also lifts a block left without any tunnel rule.
+            if (group == null) new KillSwitchService(MakeLog()).CleanupStaleRules();
+
+            if (done < active.Count)
+            {
+                PrintResult(quiet, json, "error",
+                    $"Disconnected {done} of {active.Count} tunnel(s).{note}");
+                return 1;
+            }
+            if (active.Count == 0 && released == 0)
             {
                 PrintResult(quiet, json, "already_disconnected",
                     group == null ? "No active tunnels."
@@ -723,11 +762,8 @@ namespace MasselGUARD.Cli
                 return 2;
             }
 
-            var svc = MakeTunnelService();
-            foreach (var t in active) svc.Disconnect(t);
-
             PrintResult(quiet, json, "disconnected",
-                $"Disconnected {active.Count} tunnel(s).");
+                $"Disconnected {done} tunnel(s).{note}");
             return 0;
         }
 
@@ -770,6 +806,7 @@ namespace MasselGUARD.Cli
                     last_connected = lastSession?.ConnectedAt.ToLocalTime().ToString("o"),
                     split_mode     = SplitModeActive(tunnel) ? tunnel.SplitMode : null,
                     split_ranges   = SplitModeActive(tunnel) ? tunnel.SplitRanges.ToArray() : null,
+                    endpoint_ip    = Services.EndpointResolver.Normalize(tunnel.EndpointIpVersion),
                 });
             }
             else
@@ -784,6 +821,10 @@ namespace MasselGUARD.Cli
                         ? "exclude" : "include";
                     CliOutput.Info($"  Split:   {verb} - {string.Join(", ", tunnel.SplitRanges)}");
                 }
+
+                var endpointIp = Services.EndpointResolver.Normalize(tunnel.EndpointIpVersion);
+                if (endpointIp != Services.EndpointResolver.Default)
+                    CliOutput.Info($"  Endpoint IP: {(endpointIp == Services.EndpointResolver.PreferV6 ? "prefer IPv6" : "Windows order")}");
 
                 if (lastSession != null)
                 {
@@ -1182,6 +1223,7 @@ namespace MasselGUARD.Cli
                 }
                 MakeTunnelService().Disconnect(tunnel);
             }
+            ReleaseLeftover(tunnel.Name);   // nothing could remove it by name once the tunnel is gone
 
             // Delete associated file if path-based
             if (!string.IsNullOrEmpty(tunnel.Path) && File.Exists(tunnel.Path))
@@ -1328,7 +1370,7 @@ namespace MasselGUARD.Cli
 
             bool ok = MakeTunnelService().Connect(stored, cfg, "CLI");
             if (ok)
-                PrintResult(quiet, json, "connected", $"Tunnel '{displayName}' connected.");
+                PrintResult(quiet, json, "connected", $"Tunnel '{displayName}' connected.{KillSwitchNote(displayName)}");
             else
                 PrintResult(quiet, json, "error", $"Failed to connect tunnel '{displayName}'.");
 
@@ -1519,8 +1561,37 @@ namespace MasselGUARD.Cli
             => cfg.Tunnels.FirstOrDefault(t =>
                 string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
 
+        // Warnings of the connect and disconnect code go to stderr, so --json output stays clean.
+        private static LogService MakeLog()
+        {
+            var log = new LogService();
+            log.EntryAdded += e => { if (e.Level == LogLevel.Warn) CliOutput.Error(e.Message); };
+            return log;
+        }
+
         private static TunnelService MakeTunnelService()
-            => new TunnelService(new LogService(), new ScriptService(), new HistoryService(), null);
+        {
+            var log = MakeLog();
+            return new TunnelService(log, new ScriptService(), new HistoryService(), new KillSwitchService(log));
+        }
+
+        /// <summary>The tunnels that still have kill-switch rules although they are not running
+        /// (dropped, rebooted, or not in the config any more).</summary>
+        private static List<string> LeftoverKillSwitches()
+            => new KillSwitchService(MakeLog()).ProtectedTunnels().Where(n => !TunnelDll.IsRunning(n)).ToList();
+
+        /// <summary>Removes the kill switch of a tunnel that is not running. False = there was none.</summary>
+        private static bool ReleaseLeftover(string name)
+        {
+            var match = LeftoverKillSwitches().FirstOrDefault(n => n.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (match == null) return false;
+            new KillSwitchService(MakeLog()).Disable(match);
+            return true;
+        }
+
+        private static string KillSwitchNote(string name)
+            => new KillSwitchService(MakeLog()).ProtectedTunnels().Contains(name, StringComparer.OrdinalIgnoreCase)
+                ? " Kill switch is on." : "";
 
         private static void PrintResult(bool quiet, bool json, string result, string message)
         {

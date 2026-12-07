@@ -1,6 +1,6 @@
 # MasselGUARD - Technical reference
 
-Developer/technical reference for version 6 - Mending Meerkat. For end-user instructions see [`MANUAL.md`](MANUAL.md).
+Developer/technical reference for version 7 - Dual-stack Dolphin. For end-user instructions see [`MANUAL.md`](MANUAL.md).
 
 ---
 
@@ -51,6 +51,7 @@ Developer/technical reference for version 6 - Mending Meerkat. For end-user inst
 43. [Split tunneling (4.0.0)](#43-split-tunneling-400)
 44. [DNS automation](#44-dns-automation)
 45. [Service back-end (5.0)](#45-service-back-end-50)
+46. [Endpoint resolution](#46-endpoint-resolution)
 
 ---
 
@@ -264,27 +265,33 @@ An open (passwordless) Wi-Fi network activates `OpenWifiTunnel` **before** any r
 
 ## 12. Kill switch
 
-`KillSwitchService` uses Windows Firewall through late-bound COM (`HNetCfg.FwPolicy2` / `HNetCfg.FwRule`). All rule names start with `MasselGUARD_KS_`.
+`KillSwitchService` uses Windows Firewall through late-bound COM (`HNetCfg.FwPolicy2` / `HNetCfg.FwRule`, behind the small `IFirewall` interface so the logic is self-tested). All rule names start with `MasselGUARD_KS_`.
+
+**The firewall rules are the state.** The window, the service and every CLI run are separate processes, and any of them can remove what another set up. The outbound actions that were in force before the first tunnel are written in the loopback rule's description (`saved=<domain>,<private>,<public>`).
 
 ### Enable flow
 
 ```
 Enable(tunnelName, endpointIp, bypassRanges)
-  ├─ Already enabled for this tunnel → return
-  ├─ First tunnel: remember each profile's default outbound action, set it to Block,
-  │                add MasselGUARD_KS_Allow_Loopback (127.0.0.0/8, ::1/128)
+  ├─ No loopback rule yet: record each profile's default outbound action, set it to Block,
+  │                add MasselGUARD_KS_Allow_Loopback (127.0.0.0/8; Windows refuses ::1 in a rule and does not filter loopback)
+  ├─ Remove this tunnel's existing rules (a reconnect may have another endpoint address)
   ├─ Add MasselGUARD_KS_Allow_WG_<name>        outbound on the tunnel adapter (name with spaces as "_")
-  ├─ Add MasselGUARD_KS_Allow_EP_<name>        UDP to the server's endpoint address
+  ├─ Add MasselGUARD_KS_Allow_EP_<name>        UDP to the server's endpoint address(es), one per peer (section 46)
   └─ Add MasselGUARD_KS_Allow_Split_<name>_<i> for split-tunnel bypass ranges (section 43)
 ```
 
 ### Disable flow
 
-`Disable(tunnelName)` does nothing for a tunnel that never enabled it. Otherwise it removes that tunnel's rules; when it was the last one, the saved outbound actions are restored and the loopback rule is removed. `DisableAll()` does the same for every tunnel. It runs on app exit, except when the service keeps automation running, which leaves tunnels and kill switch in place.
+`Disable(tunnelName)` does nothing for a tunnel without rules. Otherwise it removes that tunnel's rules; when no tunnel has rules any more, the recorded outbound actions are restored (Allow when a rule from an older version has no record) and the loopback rule is removed. `DisableAll()` does that for every tunnel, whichever process added the rules. It runs on app exit, except when the service keeps automation running, which leaves tunnels and kill switch in place.
 
 ### Startup cleanup
 
-`CleanupStaleRules()` removes leftover `MasselGUARD_KS_` rules. The outbound default is put back only when such rules were found or this run raised it, so a block-outbound policy set for other reasons is not lowered.
+`CleanupStaleRules()` (app and service start) removes the rules of tunnels that are **not running**; a running tunnel keeps its kill switch, for example one connected by the CLI. The outbound default is put back only when rules of ours were found and no tunnel keeps any, so a block-outbound policy set for other reasons is not lowered.
+
+### CLI
+
+`connect`, `connect --all` and `rawconnect` enable it under the same setting as the app. `disconnect` removes it, also for a tunnel that already dropped; `disconnect-all` without `--group` and `delete` remove leftovers too.
 
 ### Global mode
 
@@ -527,7 +534,7 @@ Per arch (`x64`, `arm64`) BUILD.bat cleans `obj\`/`bin\`, cross-publishes GUI + 
 Banner printed during build:
 ```
   --------------------------------------------------
-  MasselGUARD  v6  |  Mending Meerkat
+  MasselGUARD  v7  |  Dual-stack Dolphin
   Harold Masselink  |  https://masselink.net
   Building arch(es): x64 arm64  |  GUI + CLI  |  release zips
   --------------------------------------------------
@@ -700,7 +707,7 @@ for /f %%a in ('powershell -NoProfile -Command "Get-Date -Format yyMMddHHmm"') d
 dotnet publish ... -p:Version=%VERSION% -p:InformationalVersion=%VERSION%.%BUILD_NUM%
 ```
 
-`UpdateChecker.BuildStamp` reads `AssemblyInformationalVersionAttribute`, and `UpdateChecker.SplitFullVersion` separates version and stamp (`6.<stamp>`, or the older `4.6.0.<stamp>`). Update checks compare versions only (Major.Minor.Patch, a missing part is 0), never the stamp.
+`UpdateChecker.BuildStamp` reads `AssemblyInformationalVersionAttribute`, and `UpdateChecker.SplitFullVersion` separates version and stamp (`7.<stamp>`, or the older `4.6.0.<stamp>`). Update checks compare versions only (Major.Minor.Patch, a missing part is 0), never the stamp.
 
 ---
 
@@ -814,7 +821,7 @@ See [`CLIManual.md`](CLIManual.md) for each command.
 
 Plain output:
 ```
-MasselGUARDcli v6  |  Mending Meerkat
+MasselGUARDcli v7  |  Dual-stack Dolphin
 build:   <yyMMddHHmm>
 arch:    arm64
 Harold Masselink  |  https://masselink.net
@@ -846,7 +853,7 @@ JSON output has `version`, `codename`, `build`, `arch` and `update_status`. `arc
 
 ## 40. Release codenames
 
-`UpdateChecker._codenames` maps the version, written exactly as in `CurrentVersion`, to a codename (for example `{ "4.6.0", "Wired Weasel" }`, `{ "5", "Background Badger" }`, `{ "6", "Mending Meerkat" }`). `UpdateChecker.Codename` returns the name for the current version or `""`; `VersionWithCodename` returns for example `"6 - Mending Meerkat"`.
+`UpdateChecker._codenames` maps the version, written exactly as in `CurrentVersion`, to a codename (for example `{ "4.6.0", "Wired Weasel" }`, `{ "5", "Background Badger" }`, `{ "6", "Mending Meerkat" }`, `{ "7", "Dual-stack Dolphin" }`). `UpdateChecker.Codename` returns the name for the current version or `""`; `VersionWithCodename` returns for example `"7 - Dual-stack Dolphin"`.
 
 When the version changes, update the dictionary and `CurrentVersion` in `UpdateChecker.cs`, `VERSION` and `CODENAME` in `BUILD.bat`, and the default versions in both `.csproj` files.
 
@@ -925,3 +932,23 @@ Facts worth knowing when reading the code elsewhere in this reference:
 - Tunnel configs in service mode live in `%ProgramData%\MasselGUARD\tunnels\*.tun` (machine-scope DPAPI), not in `%APPDATA%\...\*.conf.dpapi`; the per-user files remain the source of truth the window pushes from.
 - `dns_state.json` is per user in direct mode and under `%ProgramData%\MasselGUARD` for the service.
 - The updater checks the download against `MasselGUARD-<arch>.zip.sha256`; `BUILD.bat` writes it.
+
+---
+
+## 46. Endpoint resolution
+
+`tunnel.dll` resolves a peer's host name itself and always takes an IPv4 address when there is one. `Services/EndpointResolver` (pure apart from the lookup and the route check, CLI-shared, self-tested) can do the lookup first and write the address into the temporary config:
+
+| `StoredTunnel.EndpointIpVersion` | Address used |
+|---|---|
+| `default` | first IPv4, else first IPv6 (what `tunnel.dll` does) |
+| `ipv6` | first IPv6 with a route, else as `default` |
+| `windows` | first address in the order `GetAddrInfo` returns |
+
+A host name is replaced only when the preference is not `default` or the kill switch is on for the tunnel; the stored config never changes. When the lookup fails the name stays, so `tunnel.dll` retries it, and with the kill switch on a warning is logged because there is no address for the firewall rule.
+
+Direct mode does this in `TunnelService.Connect`. In service mode and headless automation it happens in `StoredConnect.Run`; `tunnel.connectstored` takes `IpVersion` and `NeedAddresses`, and returns the addresses in `Text` so the window can enable the kill switch with them. `ks.enable` accepts a comma-separated address list.
+
+The service is part of the same executable, so window and service must be the same version for the preference to apply.
+
+Over `tunnel.connectstored` the service's lookup notes and warnings are not returned to the window, which logs the addresses (and warns when the kill switch has none). User-facing explanation: [`EndpointIpVersion.md`](EndpointIpVersion.md).

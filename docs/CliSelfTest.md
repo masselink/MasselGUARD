@@ -7,7 +7,7 @@ MasselGUARDcli selftest
 ```
 
 ```
-✓ Self-test: 783 passed (CidrMath 18, Backend 11, Export 6, DnsPolicy 20, NetworkMatcher 150, RuleTester 50, RuleEngine 37, RuleSimulator 20, TempOverride 18, CommandPipe 17, Shortcut 31, PrivilegedOps 10, PrivilegedRpc 143, DnsHoldKeeper 15, TunnelStore 15, AutostartRunKey 8, BypassPlan 15, InstallFiles 6, HeadlessPlanner 33, SecureFolders 23, UpdateChecker 25, BypassClient 10, DnsServerList 87, DnsProbe 15).
+✓ Self-test: 823 passed (CidrMath 18, EndpointResolver 15, KillSwitch 19, Backend 11, Export 8, DnsPolicy 20, NetworkMatcher 150, RuleTester 50, RuleEngine 37, RuleSimulator 20, TempOverride 18, CommandPipe 17, Shortcut 31, PrivilegedOps 10, PrivilegedRpc 147, DnsHoldKeeper 15, TunnelStore 15, AutostartRunKey 8, BypassPlan 15, InstallFiles 6, HeadlessPlanner 33, SecureFolders 23, UpdateChecker 25, BypassClient 10, DnsServerList 87, DnsProbe 15).
 ```
 
 ## Running it
@@ -20,13 +20,15 @@ MasselGUARDcli selftest
 
 ## What it covers
 
-The checks are plain assertions inside the shared, WPF-free services, so the CLI and the GUI are tested with exactly the same code. They are grouped in twenty-four suites (the table below is not in the printed order everywhere):
+The checks are plain assertions inside the shared, WPF-free services, so the CLI and the GUI are tested with exactly the same code. They are grouped in twenty-six suites (the table below is not in the printed order everywhere):
 
 | Suite | Source | What it checks |
 |---|---|---|
 | **CidrMath** | `Services/CidrMath.cs` | The set arithmetic behind split tunneling: the effective `AllowedIPs` for *off*, *include* and *exclude* modes (for example `0.0.0.0/0` minus `10.0.0.0/8`), edge cases such as IPv6 being kept when only IPv4 is excluded, and, for large results, a property check that no resulting block overlaps an exclude and that nothing was dropped except what the excludes cover. |
+| **EndpointResolver** | `Services/EndpointResolver.cs` | Which address of a peer's host name is used: IPv4 first by default, preferring IPv6 (with and without a route), the Windows order, an untouched config when no lookup is needed, lookup failures, literal addresses, several peers and trailing comments. The lookup and the route check are faked, so no DNS query is sent. |
+| **KillSwitch** | `Services/KillSwitchService.cs` | The kill switch against a fake firewall, each step as a separate process: rules added and removed, one process undoing another's, the previous outbound policy coming back, nothing touched without rules of ours, a replaced endpoint, startup cleanup keeping running tunnels, and names that are prefixes of each other. It also fills in a real Windows Firewall rule object, without adding it, to check that Windows accepts the loopback addresses, an endpoint address list and the adapter list. |
 | **Backend** | `Services/SplitTunnelBackend.cs` | The `.conf` rewrite for split tunneling: *off* and an empty range list leave the config untouched, *include* turns `AllowedIPs` into only the included ranges and keeps every other line, *exclude* removes the excluded block while keeping IPv6, and kill-switch bypass ranges exist only in exclude mode. |
-| **Export** | `Services/TunnelExportService.cs` | The tunnel export and import round trip: split settings and the per-tunnel `# MasselGUARD-` comment lines survive export and import, and an *off* or empty split is not written. |
+| **Export** | `Services/TunnelExportService.cs` | The tunnel export and import round trip: split settings and the per-tunnel `# MasselGUARD-` comment lines survive export and import, the endpoint IP version survives too, and an *off* or empty split or a default IP version is not written. |
 | **DnsPolicy** | `Services/DnsPolicy.cs` | Which DNS profile applies, in the real precedence order, at a fixed time inside a Monday to Friday 09:00 to 17:00 window: master switch and manual mode, the DNS feature being off, open-network profile, network rules, disabled rules being ignored, trusted and untrusted sides, rule beats trusted list, schedule windows, default profile, *automatic*, *none*, a missing profile id, and the DNS-only rule helper. |
 | **NetworkMatcher** | `Services/NetworkMatcher.cs` | The matching of a network against a rule, the largest suite:<br>• MAC address normalisation (every spelling becomes one form, junk becomes nothing).<br>• Each match type: SSID, DNS suffix, gateway MAC, subnet (including several subnets in one rule), connection type, and the device itself (adapter name, description, own MAC) with comma-separated "any of" lists.<br>• Trusted-list entries (`suffix:`, `mac:`, `subnet:`).<br>• Conditions: AND, "is not", a negated gateway MAC while the MAC is unresolved, the legacy single match, and a JSON round trip of the conditions.<br>• Rule order: first match in the table wins, whatever the match type.<br>• Primary network selection (Windows, wired first, Wi-Fi first).<br>• History labels and keys, and the snapshot fingerprint.<br>• The conditions suggested for "Create a rule from this network" (SSID, DNS suffix, gateway MAC, subnet; nothing in Simple Wi-Fi mode for a cable), and that a suggestion matches the network it came from and no other. |
 | **RuleTester** | `Services/RuleTester.cs` | The text behind the **Test rule** button: "requirement met / not met" for SSID rules, other network rules, multi-condition rules, trusted rules, schedule rules, and the notes (disabled rule, manual mode, Simple Wi-Fi mode), the line-by-line checks shown in the result window (conditions with what the network has, schedule day and time including windows past midnight, trusted list) and the actions (connect, disconnect, DNS profile). |
@@ -54,7 +56,7 @@ The checks are plain assertions inside the shared, WPF-free services, so the CLI
 The self-test is a safety net for logic, not a test of the whole program. It does **not** exercise:
 
 - the GUI (layout, themes, drag and drop, the footer, the settings pages)
-- connecting or disconnecting a tunnel, the kill switch (Windows Firewall), `netsh` DNS changes or the WireGuard driver
+- connecting or disconnecting a tunnel, the real Windows Firewall calls of the kill switch, `netsh` DNS changes or the WireGuard driver
 - the Windows service itself (installing it, the pipe with real user tokens and UAC, the folder permissions of a real install, headless takeover): the manual test plan in ServiceBackend-Design.md covers those
 - the live network (it works from described networks, never from your adapters), Wi-Fi notifications or the gateway MAC lookup
 - configuration loading, managed presets, the update check or history files

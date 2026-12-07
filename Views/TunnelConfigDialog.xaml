@@ -173,6 +173,19 @@
                                        Style="{StaticResource FormLabel}"/>
                             <TextBox x:Name="EndpointBox" Margin="0,0,0,10" FontFamily="{DynamicResource Theme.FontFamily}" FontSize="11"/>
 
+                            <TextBlock Text="{Binding [EndpointIpLabel], Source={x:Static local:Lang.Instance}}"
+                                       Style="{StaticResource FormLabel}"/>
+                            <ComboBox x:Name="EndpointIpBox" Margin="0,0,0,4"
+                                      FontFamily="{DynamicResource Theme.FontFamily}" FontSize="11">
+                                <ComboBoxItem Tag="default" Content="{Binding [EndpointIpDefault], Source={x:Static local:Lang.Instance}}"/>
+                                <ComboBoxItem Tag="ipv6" Content="{Binding [EndpointIpPreferV6], Source={x:Static local:Lang.Instance}}"/>
+                                <ComboBoxItem Tag="windows" Content="{Binding [EndpointIpWindows], Source={x:Static local:Lang.Instance}}"/>
+                            </ComboBox>
+                            <TextBlock Text="{Binding [EndpointIpHint], Source={x:Static local:Lang.Instance}}"
+                                       FontFamily="{DynamicResource Theme.FontFamily}" FontSize="9"
+                                       Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"
+                                       Margin="0,0,0,10"/>
+
                             <TextBlock Text="{Binding [TunnelDialogAllowedIPs], Source={x:Static local:Lang.Instance}}"
                                        Style="{StaticResource FormLabel}"/>
                             <TextBox x:Name="AllowedIPsBox" Margin="0,0,0,10" FontFamily="{DynamicResource Theme.FontFamily}" FontSize="11"/>

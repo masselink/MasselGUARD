@@ -97,6 +97,10 @@ namespace MasselGUARD.Models
         /// <summary>IPv4/IPv6 CIDRs (or bare IPs) defining the split set; meaning depends
         /// on SplitMode. Empty with a non-off mode = no-op (falls back to base).</summary>
         public List<string> SplitRanges { get; set; } = new();
+
+        /// <summary>Which address of a dual-stack endpoint name to use (local tunnels):
+        /// "default" (WireGuard: IPv4 first) | "ipv6" (prefer IPv6) | "windows" (Windows order).</summary>
+        public string EndpointIpVersion { get; set; } = "default";
         /// <summary>Forward-looking per-app split (absolute exe paths). Serialized and
         /// round-tripped in 4.0.0 but UNUSED/hidden - reserved so the WinDivert backend
         /// needs no schema change.</summary>

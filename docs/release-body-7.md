@@ -1,0 +1,35 @@
+# MasselGUARD 7 - Dual-stack Dolphin
+
+Paste the text below the line as the description of the GitHub release. Title: **MasselGUARD 7 - Dual-stack Dolphin**, tag: **7.0** (no `v`; keep the dot, or installed 4.x copies cannot read the tag), created from `main`.
+
+Tip: publish a test build as a **pre-release** to keep it hidden from the in-app updater.
+
+Assets to upload (all four, from one plain `BUILD.bat`): `MasselGUARD-x64.zip`, `MasselGUARD-x64.zip.sha256`, `MasselGUARD-arm64.zip`, `MasselGUARD-arm64.zip.sha256`.
+
+---
+
+Choose whether a tunnel reaches its server over IPv4 or IPv6, and use the kill switch with a server given by host name.
+
+## Highlights
+
+**Endpoint IP version**
+When a server's name has both an IPv4 and an IPv6 address, WireGuard for Windows always takes IPv4. Each local tunnel now has a choice, under *Endpoint* in the tunnel editor:
+- **WireGuard default (IPv4 first):** as before.
+- **Prefer IPv6:** IPv6 when there is an address and a route to it, otherwise IPv4.
+- **Let Windows decide:** the first address Windows returns.
+
+MasselGUARD does not fall back on its own: if a tunnel connects but passes no traffic over IPv6, switch back to the default.
+
+**Kill switch**
+- **Fixed: the kill switch also blocked the tunnel itself.** Traffic through the tunnel now passes.
+- An endpoint given as a **host name** now gets its firewall rule. The name is looked up when you connect, and the tunnel uses the same address the rule allows.
+- **`MasselGUARDcli connect` now turns the kill switch on** (it never did before), and `disconnect` turns it off.
+- Starting MasselGUARD no longer lifts the kill switch of a tunnel that is still running.
+
+## Upgrading
+- Download the zip for your PC (`x64` or `arm64`), or update from inside the app.
+- If you use the **background service**, it must be updated together with the app. An older service ignores the new setting.
+- **Check scripts that use `MasselGUARDcli connect`:** a tunnel with the kill switch now blocks other traffic until it is disconnected.
+- Existing tunnels keep the default. Tunnels with the kill switch on and a host name endpoint now have the name looked up before connecting.
+
+Full explanation: [Endpoint IP version](docs/EndpointIpVersion.md). Full details: [WHATSNEW](docs/WHATSNEW.md) and the [manual](docs/MANUAL.md).

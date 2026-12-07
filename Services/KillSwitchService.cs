@@ -1,92 +1,94 @@
 using System;
 using System.Collections.Generic;
-using System.Text.RegularExpressions;
+using System.Linq;
 
 namespace MasselGUARD.Services
 {
+    /// <summary>The part of Windows Firewall the kill switch uses, so the logic can be tested without it.</summary>
+    public interface IFirewall
+    {
+        List<string> RuleNames();
+        string? Description(string ruleName);
+        void Add(string name, string? remoteAddr = null, string? iface = null, int protocol = 256, string? description = null);
+        void Remove(string name);
+        int GetDefaultOutbound(int profile);
+        void SetDefaultOutbound(int profile, int action);
+    }
+
     /// <summary>
     /// Manages a kill-switch via Windows Firewall: when active, all outbound traffic
     /// is blocked except through the WireGuard tunnel interface and the endpoint IP.
-    /// Uses the Windows Firewall COM API (HNetCfg.FwPolicy2 / HNetCfg.FwRule) via
-    /// late binding - no COM reference needed in the project.
     ///
-    /// Reference-counted: the global block policy is applied on the first Enable()
-    /// and restored on the last Disable() / DisableAll().
+    /// The state lives in the firewall rules themselves, not in this object: the window, the
+    /// service and each run of the CLI are separate processes, and any of them must be able
+    /// to take away what another one set up. The global block policy is applied with the first
+    /// tunnel and put back when no tunnel has rules any more; what it replaced is written in the
+    /// loopback rule's description.
     /// </summary>
     public class KillSwitchService : IKillSwitchOps
     {
         private readonly LogService  _log;
-        private readonly object      _lock   = new();
-        private readonly HashSet<string> _active = new(StringComparer.OrdinalIgnoreCase);
-        // Exact firewall-rule names for each tunnel's split-bypass allows, so removal is
-        // precise (tunnel names can be prefixes of one another). See design §6.
-        private readonly Dictionary<string, List<string>> _splitRuleNames =
-            new(StringComparer.OrdinalIgnoreCase);
+        private readonly IFirewall?  _testFirewall;
+        private readonly Func<string, bool> _isRunning;
+        private readonly object      _lock = new();
 
-        // Saved per-profile outbound actions (1 = Allow, 0 = Block)
-        private int _savedDomain  = 1;
-        private int _savedPrivate = 1;
-        private int _savedPublic  = 1;
-        private bool _blockApplied;   // we raised the outbound default to Block and still owe the user the old value
+        // Saved per-profile outbound actions (1 = Allow, 0 = Block), for a loopback rule
+        // without a description (written by an older version).
+        private int[]? _saved;
 
-        private const string Prefix  = "MasselGUARD_KS_";
-        private const int    AllProf = 2147483647;  // NET_FW_PROFILE2_ALL
-        private const int    DirOut  = 2;            // NET_FW_RULE_DIR_OUT
-        private const int    Allow   = 1;            // NET_FW_ACTION_ALLOW
-        private const int    UDP     = 17;
+        private const string Prefix   = "MasselGUARD_KS_";
+        private const string Loopback = Prefix + "Allow_Loopback";
+        private const string WgRule   = Prefix + "Allow_WG_";
+        private const string EpRule   = Prefix + "Allow_EP_";
+        private const string SplitRule = Prefix + "Allow_Split_";
+        private const string SavedKey = "saved=";
+        private const int    Allow    = 1;            // NET_FW_ACTION_ALLOW
+        private const int    Block    = 0;            // NET_FW_ACTION_BLOCK
+        private const int    UDP      = 17;
+        // IPv4 only: Windows Firewall refuses ::1 in a rule (and does not filter loopback anyway).
+        private const string LoopbackAddresses = "127.0.0.0/8";
 
-        // NET_FW_PROFILE_TYPE2_ values
-        private const int ProfDomain  = 1;
-        private const int ProfPrivate = 2;
-        private const int ProfPublic  = 4;
+        // NET_FW_PROFILE_TYPE2_ values: domain, private, public
+        private static readonly int[] Profiles = { 1, 2, 4 };
 
-        public KillSwitchService(LogService log) { _log = log; }
+        public KillSwitchService(LogService log) : this(log, null, null) { }
+
+        internal KillSwitchService(LogService log, IFirewall? firewall, Func<string, bool>? isRunning)
+        {
+            _log = log;
+            _testFirewall = firewall;
+            _isRunning = isRunning ?? TunnelDll.IsRunning;
+        }
+
+        private IFirewall? Open() => _testFirewall ?? ComFirewall.Open();
 
         // ── Startup cleanup ───────────────────────────────────────────────────
 
         /// <summary>
-        /// Removes any leftover MasselGUARD_KS_ firewall rules and restores the
-        /// outbound default policy to Allow. Handles the crash-without-cleanup case.
+        /// Removes what is left of the kill switch for tunnels that are no longer running
+        /// (crash, reboot). Rules of a tunnel that is still up stay: it may have been
+        /// connected by the CLI. The outbound default is put back when no tunnel keeps rules.
         /// </summary>
         public void CleanupStaleRules()
         {
             try
             {
-                var policy = OpenPolicy();
-                if (policy == null) return;
-
-                // Remove all MasselGUARD_KS_ rules
-                var rules    = policy.Rules;
-                var toRemove = new List<string>();
-                foreach (dynamic rule in rules)
+                lock (_lock)
                 {
-                    try
-                    {
-                        string rName = rule.Name;
-                        if (rName != null && rName.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase))
-                            toRemove.Add(rName);
-                    }
-                    catch { }
-                }
-                foreach (var n in toRemove)
-                {
-                    try { rules.Remove(n); } catch { }
-                }
+                    var fw = Open();
+                    if (fw == null) return;
 
-                // Only when WE were in charge (rules of ours were left behind, or we raised the policy in this run):
-                // put the outbound default back. Without that check anyone who may call this could lower a
-                // block-outbound policy an administrator set for other reasons.
-                if (toRemove.Count > 0 || _blockApplied)
-                {
-                    try { policy.DefaultOutboundAction[ProfDomain]  = _blockApplied ? _savedDomain  : Allow; } catch { }
-                    try { policy.DefaultOutboundAction[ProfPrivate] = _blockApplied ? _savedPrivate : Allow; } catch { }
-                    try { policy.DefaultOutboundAction[ProfPublic]  = _blockApplied ? _savedPublic  : Allow; } catch { }
-                    _blockApplied = false;
-                }
+                    var mine = OurRules(fw);
+                    if (mine.Count == 0) return;   // never lower a block-outbound policy somebody else set
 
-                lock (_lock) { _active.Clear(); }
-                if (toRemove.Count > 0)
-                    _log.Debug($"[KillSwitch] Removed {toRemove.Count} stale rule(s).");
+                    int removed = 0;
+                    foreach (var tunnel in TunnelsWithRules(mine))
+                        if (!_isRunning(tunnel)) removed += RemoveTunnelRules(fw, tunnel);
+
+                    if (TunnelsWithRules(OurRules(fw)).Count == 0) removed += RemoveEverything(fw);
+                    if (removed > 0)
+                        _log.Debug($"[KillSwitch] Removed {removed} stale rule(s).");
+                }
             }
             catch (Exception ex)
             {
@@ -96,46 +98,46 @@ namespace MasselGUARD.Services
 
         // ── Public API ────────────────────────────────────────────────────────
 
-        public void Enable(string tunnelName, string? endpointIp,
+        public void Enable(string tunnelName, string? endpointIp,   // one address, or several comma-separated
                            IReadOnlyList<string>? bypassRanges = null)
         {
             try
             {
                 lock (_lock)
                 {
-                    if (_active.Contains(tunnelName)) return;
-                    if (_active.Count == 0) ApplyGlobalBlock();
-                    _active.Add(tunnelName);
+                    var fw = Open();
+                    if (fw == null) return;
+                    ApplyGlobalBlock(fw);
+                    RemoveTunnelRules(fw, tunnelName);   // a reconnect may have another endpoint address
+                    AddTunnelRules(fw, tunnelName, endpointIp, bypassRanges);
                 }
-                AddTunnelRules(tunnelName, endpointIp, bypassRanges);
                 _log.Ok($"[KillSwitch] Enabled - {tunnelName}");
             }
             catch (Exception ex)
             {
-                _log.Warn($"[KillSwitch] Enable failed ({tunnelName}): {ex.Message}");
+                bool blocking = false;
+                try { var f = Open(); blocking = f != null && OurRules(f).Contains(Loopback, StringComparer.OrdinalIgnoreCase); }
+                catch { }
+                _log.Warn($"[KillSwitch] Enable failed ({tunnelName}): {ex.Message.TrimEnd('.')}. " +
+                          (blocking ? "Traffic may be blocked until you disconnect." : "Traffic is NOT protected."));
             }
         }
 
         public void Disable(string tunnelName)
         {
-            // Nothing to do if KillSwitch was never enabled for this tunnel.
-            // Without this guard, Disable logs "[KillSwitch] Disabled" on every
-            // disconnect even for tunnels that never had KillSwitch turned on.
-            lock (_lock)
-            {
-                if (!_active.Contains(tunnelName)) return;
-            }
-
             try
             {
-                RemoveTunnelRules(tunnelName);
-                bool shouldRestore;
                 lock (_lock)
                 {
-                    _active.Remove(tunnelName);
-                    shouldRestore = _active.Count == 0;
+                    var fw = Open();
+                    if (fw == null) return;
+                    int removed = RemoveTunnelRules(fw, tunnelName);
+                    var mine = OurRules(fw);
+                    // Nothing to do (and nothing to log) without rules of ours. A block with no
+                    // tunnel rules at all (an Enable that failed halfway) is lifted here too.
+                    if (removed == 0 && (mine.Count == 0 || TunnelsWithRules(mine).Count > 0)) return;
+                    if (TunnelsWithRules(mine).Count == 0) RemoveEverything(fw);
                 }
-                if (shouldRestore) RestoreGlobalPolicy();
                 _log.Ok($"[KillSwitch] Disabled - {tunnelName}");
             }
             catch (Exception ex)
@@ -148,12 +150,12 @@ namespace MasselGUARD.Services
         {
             try
             {
-                List<string> tunnels;
-                lock (_lock) { tunnels = new List<string>(_active); _active.Clear(); }
-                if (tunnels.Count == 0 && !_blockApplied) return;   // nothing of ours to undo
-                foreach (var t in tunnels)
-                    try { RemoveTunnelRules(t); } catch { }
-                RestoreGlobalPolicy();
+                lock (_lock)
+                {
+                    var fw = Open();
+                    if (fw == null || OurRules(fw).Count == 0) return;   // nothing of ours to undo
+                    RemoveEverything(fw);
+                }
             }
             catch (Exception ex)
             {
@@ -161,143 +163,295 @@ namespace MasselGUARD.Services
             }
         }
 
+        /// <summary>The tunnels that have kill-switch rules in the firewall right now.</summary>
+        public IReadOnlyList<string> ProtectedTunnels()
+        {
+            try
+            {
+                var fw = Open();
+                return fw == null ? new List<string>() : TunnelsWithRules(OurRules(fw));
+            }
+            catch { return new List<string>(); }
+        }
+
         // ── Firewall policy helpers ────────────────────────────────────────────
 
-        private void ApplyGlobalBlock()
+        private static List<string> OurRules(IFirewall fw)
+            => fw.RuleNames().Where(n => n.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        private static List<string> TunnelsWithRules(List<string> rules)
+            => rules.SelectMany(n => new[] { WgRule, EpRule }
+                        .Where(p => n.StartsWith(p, StringComparison.OrdinalIgnoreCase))
+                        .Select(p => n[p.Length..]))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        private void ApplyGlobalBlock(IFirewall fw)
         {
-            var policy = OpenPolicy();
-            if (policy == null) return;
+            // Already in place (this process or another one): what it replaced is already recorded.
+            // Reading the policy now would only record our own "Block".
+            if (OurRules(fw).Contains(Loopback, StringComparer.OrdinalIgnoreCase)) return;
 
-            // Save current outbound actions before overriding
-            try { _savedDomain  = policy.DefaultOutboundAction[ProfDomain];  } catch { _savedDomain  = Allow; }
-            try { _savedPrivate = policy.DefaultOutboundAction[ProfPrivate]; } catch { _savedPrivate = Allow; }
-            try { _savedPublic  = policy.DefaultOutboundAction[ProfPublic];  } catch { _savedPublic  = Allow; }
+            var saved = new int[Profiles.Length];
+            for (int i = 0; i < Profiles.Length; i++)
+                try { saved[i] = fw.GetDefaultOutbound(Profiles[i]); } catch { saved[i] = Allow; }
+            _saved = saved;
 
-            // Block all outbound on every profile
-            try { policy.DefaultOutboundAction[ProfDomain]  = 0; } catch { }  // 0 = NET_FW_ACTION_BLOCK
-            try { policy.DefaultOutboundAction[ProfPrivate] = 0; } catch { }
-            try { policy.DefaultOutboundAction[ProfPublic]  = 0; } catch { }
+            // Allow loopback so local services keep working. Added before the block so the
+            // record of the old policy exists as soon as the policy changes.
+            fw.Add(Loopback, remoteAddr: LoopbackAddresses, description: SavedKey + string.Join(",", saved));
 
-            // Allow loopback so local services keep working
-            AddFwRule(policy.Rules, Prefix + "Allow_Loopback", AllProf,
-                remoteAddr: "127.0.0.0/8,::1/128");
-            _blockApplied = true;
+            foreach (var profile in Profiles)
+                try { fw.SetDefaultOutbound(profile, Block); } catch { }
         }
 
-        private void RestoreGlobalPolicy()
+        /// <summary>Puts the outbound default back and removes every rule of ours. Returns how many.</summary>
+        private int RemoveEverything(IFirewall fw)
         {
-            var policy = OpenPolicy();
-            if (policy == null) return;
-            if (!_blockApplied) return;   // we never raised the policy, so there is nothing to put back
+            var saved = ReadSaved(fw.Description(Loopback)) ?? _saved;
+            for (int i = 0; i < Profiles.Length; i++)
+                try { fw.SetDefaultOutbound(Profiles[i], saved?[i] ?? Allow); } catch { }
 
-            try { policy.DefaultOutboundAction[ProfDomain]  = _savedDomain;  } catch { }
-            try { policy.DefaultOutboundAction[ProfPrivate] = _savedPrivate; } catch { }
-            try { policy.DefaultOutboundAction[ProfPublic]  = _savedPublic;  } catch { }
-
-            try { policy.Rules.Remove(Prefix + "Allow_Loopback"); } catch { }
-            _blockApplied = false;
+            var rules = OurRules(fw);
+            foreach (var n in rules)
+                try { fw.Remove(n); } catch { }
+            _saved = null;
+            return rules.Count;
         }
 
-        private void AddTunnelRules(string tunnelName, string? endpointIp,
-                                    IReadOnlyList<string>? bypassRanges = null)
+        private static int[]? ReadSaved(string? description)
         {
-            var policy = OpenPolicy();
-            if (policy == null) return;
-            var rules = policy.Rules;
+            if (description == null || !description.StartsWith(SavedKey, StringComparison.Ordinal)) return null;
+            var parts = description[SavedKey.Length..].Split(',');
+            if (parts.Length != Profiles.Length || !parts.All(p => p is "0" or "1")) return null;
+            return parts.Select(int.Parse).ToArray();
+        }
 
-            // Allow all traffic through the WireGuard adapter (identified by adapter friendly name)
-            AddFwRule(rules, Prefix + "Allow_WG_" + tunnelName, AllProf,
-                iface: Models.TunnelName.Wire(tunnelName));   // the adapter's name has no spaces
-
+        private static void AddTunnelRules(IFirewall fw, string tunnelName, string? endpointIp,
+                                           IReadOnlyList<string>? bypassRanges)
+        {
             // Allow UDP to the server endpoint IP (WireGuard handshake channel)
             if (!string.IsNullOrEmpty(endpointIp))
-                AddFwRule(rules, Prefix + "Allow_EP_" + tunnelName, AllProf,
-                    remoteAddr: endpointIp, protocol: UDP);
+                fw.Add(EpRule + tunnelName, remoteAddr: endpointIp, protocol: UDP);
+
+            // Allow all traffic through the WireGuard adapter (identified by adapter friendly name)
+            fw.Add(WgRule + tunnelName, iface: Models.TunnelName.Wire(tunnelName));   // the adapter's name has no spaces
 
             // Split exclude-mode: let the excluded destination ranges out past the global
             // block so they reach the physical NIC instead of being dropped (design §6).
-            if (bypassRanges != null && bypassRanges.Count > 0)
+            for (int i = 0; i < (bypassRanges?.Count ?? 0); i++)
+            {
+                var range = bypassRanges![i]?.Trim();
+                if (!string.IsNullOrEmpty(range))
+                    fw.Add(SplitRule + tunnelName + "_" + i, remoteAddr: range);
+            }
+        }
+
+        private static int RemoveTunnelRules(IFirewall fw, string tunnelName)
+        {
+            int removed = 0;
+            foreach (var n in OurRules(fw))
+            {
+                // Exact names only: tunnel names can be prefixes of one another ("a" and "a_1").
+                bool mine = n.Equals(WgRule + tunnelName, StringComparison.OrdinalIgnoreCase)
+                         || n.Equals(EpRule + tunnelName, StringComparison.OrdinalIgnoreCase)
+                         || IsSplitRuleOf(n, tunnelName);
+                if (!mine) continue;
+                try { fw.Remove(n); removed++; } catch { }
+            }
+            return removed;
+        }
+
+        private static bool IsSplitRuleOf(string rule, string tunnelName)
+        {
+            var prefix = SplitRule + tunnelName + "_";
+            return rule.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && rule.Length > prefix.Length && rule[prefix.Length..].All(char.IsAsciiDigit);
+        }
+
+        // ── Windows Firewall (COM) ────────────────────────────────────────────
+
+        /// <summary>The value for a rule's Interfaces property. It must be object[]: Windows
+        /// rejects a string[] ("Value does not fall within the expected range").</summary>
+        private static object InterfaceList(string iface) => new object[] { iface };
+
+        /// <summary>The Windows Firewall COM API (HNetCfg.FwPolicy2 / HNetCfg.FwRule) via late
+        /// binding - no COM reference needed in the project.</summary>
+        private sealed class ComFirewall : IFirewall
+        {
+            private const int AllProf = 2147483647;  // NET_FW_PROFILE2_ALL
+            private const int DirOut  = 2;           // NET_FW_RULE_DIR_OUT
+            private readonly dynamic _policy;
+
+            private ComFirewall(object policy) { _policy = policy; }
+
+            public static ComFirewall? Open()
+            {
+                try
+                {
+                    var type = Type.GetTypeFromProgID("HNetCfg.FwPolicy2");
+                    var policy = type == null ? null : Activator.CreateInstance(type);
+                    return policy == null ? null : new ComFirewall(policy);
+                }
+                catch { return null; }
+            }
+
+            public List<string> RuleNames()
             {
                 var names = new List<string>();
-                for (int i = 0; i < bypassRanges.Count; i++)
+                foreach (dynamic rule in _policy.Rules)
                 {
-                    var range = bypassRanges[i]?.Trim();
-                    if (string.IsNullOrEmpty(range)) continue;
-                    var name = Prefix + "Allow_Split_" + tunnelName + "_" + i;
-                    AddFwRule(rules, name, AllProf, remoteAddr: range);
-                    names.Add(name);
+                    try { string n = rule.Name; if (n != null) names.Add(n); }
+                    catch { }
                 }
-                if (names.Count > 0)
-                {
-                    lock (_lock) { _splitRuleNames[tunnelName] = names; }
-                    _log.Info($"[KillSwitch] {names.Count} split-bypass allow(s) - {tunnelName}");
-                }
+                return names;
             }
-        }
 
-        private void RemoveTunnelRules(string tunnelName)
-        {
-            var policy = OpenPolicy();
-            if (policy == null) return;
-            var rules = policy.Rules;
-            try { rules.Remove(Prefix + "Allow_WG_" + tunnelName); } catch { }
-            try { rules.Remove(Prefix + "Allow_EP_" + tunnelName); } catch { }
-
-            // Remove this tunnel's split-bypass allows by their exact recorded names.
-            List<string>? splitNames;
-            lock (_lock) { _splitRuleNames.TryGetValue(tunnelName, out splitNames); _splitRuleNames.Remove(tunnelName); }
-            if (splitNames != null)
-                foreach (var n in splitNames)
-                    try { rules.Remove(n); } catch { }
-        }
-
-        // ── COM helpers ───────────────────────────────────────────────────────
-
-        private static dynamic? OpenPolicy()
-        {
-            try
+            public string? Description(string ruleName)
             {
-                var type = Type.GetTypeFromProgID("HNetCfg.FwPolicy2");
-                if (type == null) return null;
-                return Activator.CreateInstance(type);
+                try { return (string?)_policy.Rules.Item(ruleName).Description; }
+                catch { return null; }
             }
-            catch { return null; }
-        }
 
-        private static void AddFwRule(dynamic rulesCollection, string name, int profiles,
-            string? remoteAddr = null, string? iface = null, int protocol = 256)
-        {
-            try
+            public void Add(string name, string? remoteAddr = null, string? iface = null, int protocol = 256, string? description = null)
             {
-                var ruleType = Type.GetTypeFromProgID("HNetCfg.FwRule");
-                if (ruleType == null) return;
+                // Errors go to the caller: a missing allow rule must never pass unnoticed.
+                var ruleType = Type.GetTypeFromProgID("HNetCfg.FwRule")
+                    ?? throw new InvalidOperationException("Windows Firewall is not available");
                 dynamic rule   = Activator.CreateInstance(ruleType)!;
                 rule.Name      = name;
                 rule.Direction = DirOut;
                 rule.Action    = Allow;
                 rule.Enabled   = true;
-                rule.Profiles  = profiles;
-                if (protocol   != 256)  rule.Protocol        = protocol;
-                if (remoteAddr != null) rule.RemoteAddresses = remoteAddr;
-                if (iface      != null) rule.Interfaces      = new string[] { iface };
-                rulesCollection.Add(rule);
+                rule.Profiles  = AllProf;
+                if (description != null) rule.Description     = description;
+                if (protocol    != 256)  rule.Protocol        = protocol;
+                if (remoteAddr  != null) rule.RemoteAddresses = remoteAddr;
+                if (iface       != null) SetInterface(rule, iface);
+                _policy.Rules.Add(rule);
             }
-            catch { /* firewall COM unavailable - silently skip */ }
+
+            private static void SetInterface(dynamic rule, string iface)
+            {
+                // Windows refuses a name it does not know yet ("Element not found"), so give a
+                // just-created adapter a moment.
+                for (int attempt = 1; ; attempt++)
+                {
+                    try { rule.Interfaces = InterfaceList(iface); return; }
+                    catch when (attempt < 10) { System.Threading.Thread.Sleep(300); }
+                }
+            }
+
+            public void Remove(string name) => _policy.Rules.Remove(name);
+
+            public int GetDefaultOutbound(int profile) => (int)_policy.DefaultOutboundAction[profile];
+
+            public void SetDefaultOutbound(int profile, int action) => _policy.DefaultOutboundAction[profile] = action;
         }
 
-        // ── Utility ───────────────────────────────────────────────────────────
+        // ── Self-test ─────────────────────────────────────────────────────────
 
-        /// <summary>
-        /// Extracts the server IP from a WireGuard config (Endpoint = host:port).
-        /// Handles both IPv4 (1.2.3.4:51820) and IPv6 ([::1]:51820).
-        /// Returns null when no Endpoint line is present.
-        /// </summary>
-        public static string? ParseEndpointIp(string wireguardConfig)
+        private sealed class FakeFirewall : IFirewall
         {
-            var m = Regex.Match(wireguardConfig,
-                @"^\s*Endpoint\s*=\s*\[?([0-9A-Fa-f:.]+)",
-                RegexOptions.Multiline | RegexOptions.IgnoreCase);
-            return m.Success ? m.Groups[1].Value : null;
+            public readonly List<(string name, string? remote, string? description)> Rules = new();
+            public readonly Dictionary<int, int> Outbound = new() { [1] = Allow, [2] = Allow, [4] = Allow };
+            public List<string> RuleNames() => Rules.Select(r => r.name).ToList();
+            public string? Description(string ruleName) => Rules.FirstOrDefault(r => r.name == ruleName).description;
+            public bool RejectInterface;
+            public void Add(string name, string? remoteAddr = null, string? iface = null, int protocol = 256, string? description = null)
+            {
+                if (iface != null && RejectInterface) throw new InvalidOperationException("rejected");
+                Rules.Add((name, remoteAddr, description));
+            }
+            public void Remove(string name) { int i = Rules.FindIndex(r => r.name == name); if (i >= 0) Rules.RemoveAt(i); }
+            public int GetDefaultOutbound(int profile) => Outbound[profile];
+            public void SetDefaultOutbound(int profile, int action) => Outbound[profile] = action;
+            public bool Blocked => Outbound.Values.All(v => v == Block);
+            public bool Open => Outbound.Values.All(v => v == Allow);
+        }
+
+        public static (int pass, int fail, List<string> failures) RunSelfTest()
+        {
+            int pass = 0; var fails = new List<string>();
+            void Check(bool ok, string what) { if (ok) pass++; else fails.Add(what); }
+            var running = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var fw = new FakeFirewall();
+            // Every call below is "another process": a new object that knows nothing but the firewall.
+            KillSwitchService New() => new(new LogService(), fw, running.Contains);
+
+            New().Enable("a", "203.0.113.5", new[] { "10.0.0.0/8" });
+            Check(fw.Blocked && fw.Rules.Count == 4, "enable: blocks outbound, adds loopback, adapter, endpoint and split rules");
+            New().Enable("a_1", "203.0.113.6");
+            New().Disable("a");
+            Check(fw.Blocked && New().ProtectedTunnels().SequenceEqual(new[] { "a_1" }), "disable from another process: only that tunnel's rules go");
+            Check(!fw.Rules.Any(r => r.name.Contains("Split_a_")), "disable: split rules removed");
+            New().Disable("a_1");
+            Check(fw.Open && fw.Rules.Count == 0, "last tunnel: outbound default restored, nothing left");
+
+            New().Enable("a_1", null, new[] { "10.0.0.0/8" });
+            New().Enable("a", null);
+            New().Disable("a");
+            Check(fw.Rules.Any(r => r.name == SplitRule + "a_1_0"), "a name that is a prefix of another leaves its split rules alone");
+            New().DisableAll();
+            Check(fw.Open && fw.Rules.Count == 0, "disable all from another process");
+
+            fw.Outbound[4] = Block;   // an administrator's own policy on the public profile
+            New().Enable("a", null);
+            New().Enable("b", null);
+            New().Disable("a");
+            New().Disable("b");
+            Check(fw.Outbound[1] == Allow && fw.Outbound[2] == Allow && fw.Outbound[4] == Block, "the policy from before the first tunnel comes back");
+            New().DisableAll();
+            New().CleanupStaleRules();
+            New().Disable("a");
+            Check(fw.Outbound[4] == Block, "without rules of ours the policy is left alone");
+            fw.Outbound[4] = Allow;
+
+            New().Enable("a", "203.0.113.5");
+            New().Enable("a", "203.0.113.7");
+            Check(fw.Rules.Count(r => r.name == EpRule + "a") == 1 && fw.Rules.Single(r => r.name == EpRule + "a").remote == "203.0.113.7", "enable again: the endpoint rule is replaced");
+            New().Enable("Home VPN", null);
+            running.Add("Home VPN");
+            New().CleanupStaleRules();
+            Check(fw.Blocked && New().ProtectedTunnels().SequenceEqual(new[] { "Home VPN" }), "cleanup: keeps a running tunnel, removes the others");
+            running.Clear();
+            New().CleanupStaleRules();
+            Check(fw.Open && fw.Rules.Count == 0, "cleanup: nothing running, everything restored");
+
+            fw.Rules.Add((Loopback, null, null));   // left by an older version: no record
+            foreach (var p in Profiles) fw.Outbound[p] = Block;
+            New().CleanupStaleRules();
+            Check(fw.Open && fw.Rules.Count == 0, "a loopback rule without a record falls back to Allow");
+
+            Check(InterfaceList("a") is object[] and not string[], "the interface list is an object array");
+            fw.RejectInterface = true;
+            New().Enable("a", "203.0.113.5");
+            Check(New().ProtectedTunnels().SequenceEqual(new[] { "a" }), "adapter rule refused: the tunnel is still known");
+            New().Disable("a");
+            Check(fw.Open && fw.Rules.Count == 0, "adapter rule refused: disconnect lifts the block");
+            New().Enable("a", null);
+            New().Disable("a");
+            Check(fw.Open && fw.Rules.Count == 0, "adapter rule refused without endpoint: disconnect lifts the block");
+            fw.RejectInterface = false;
+
+            // The values themselves against the real Windows Firewall. The rule object is only
+            // filled in, never added: no administrator rights and nothing changes.
+            var comType = Type.GetTypeFromProgID("HNetCfg.FwRule");
+            var adapter = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                .FirstOrDefault(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up
+                    && n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)?.Name;
+            if (comType != null)
+            {
+                void Accepts(Action<dynamic> set, string what)
+                {
+                    try { set(Activator.CreateInstance(comType)!); pass++; }
+                    catch (Exception ex) { fails.Add($"Windows Firewall refuses {what}: {ex.Message}"); }
+                }
+                Accepts(r => r.RemoteAddresses = LoopbackAddresses, "the loopback addresses");
+                Accepts(r => { r.Protocol = UDP; r.RemoteAddresses = "203.0.113.5,2001:db8::5"; }, "an endpoint address list");
+                if (adapter != null) Accepts(r => r.Interfaces = InterfaceList(adapter), "the interface list");
+            }
+
+            return (pass, fails.Count, fails);
         }
     }
 }

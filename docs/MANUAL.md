@@ -1,6 +1,6 @@
 # MasselGUARD - User Manual
 
-**Version 4.6.0 - Wired Weasel**
+**Version 7 - Dual-stack Dolphin**
 
 ---
 
@@ -199,7 +199,7 @@ Name and **Group** at the top, then four tabs:
 
 | Tab | Content |
 |---|---|
-| **Fields** | Interface (private key, address, DNS, listen port, MTU), Peer (public key, preshared key, endpoint, allowed IPs, keepalive) and **Scripts** (see [§24](#24-prepost-scripts)) |
+| **Fields** | Interface (private key, address, DNS, listen port, MTU), Peer (public key, preshared key, endpoint, [endpoint IP version](#endpoint-ip-version-ipv4-or-ipv6), allowed IPs, keepalive) and **Scripts** (see [§24](#24-prepost-scripts)) |
 | **Split** | Split tunneling (below) |
 | **Options** | **DATA USAGE** - per-period usage reference, caps and Kill at cap (see [§10](#10-data-usage)) |
 | **Raw config** | The full config as text, including MasselGUARD's own settings as `# MasselGUARD-…` comment lines. Edits here are applied back to the form on save |
@@ -222,9 +222,21 @@ Select a tunnel and use **Export** to hand it to another device or keep a backup
 - **Encrypted file (`.mgconf`)** - password-protected with AES-256-GCM. Unlike the at-rest storage it's **portable** - open it on any machine with the password. There's no recovery if the password is lost.
 - **QR code** - scan straight into the WireGuard mobile app (also on the tunnel's right-click **Show QR code**).
 
-**Include MasselGUARD settings** (file formats only) bundles the tunnel's extras - group, notes, scripts, kill switch, auto-reconnect, data caps and split-tunnel settings - as readable `# MasselGUARD-…` comment lines that other WireGuard clients ignore, so the `.conf` stays universally importable. MasselGUARD restores them on import (the CLI too: `MasselGUARDcli import file.mgconf --password <pw>`).
+**Include MasselGUARD settings** (file formats only) bundles the tunnel's extras - group, notes, scripts, kill switch, auto-reconnect, data caps, split-tunnel settings and the endpoint IP version - as readable `# MasselGUARD-…` comment lines that other WireGuard clients ignore, so the `.conf` stays universally importable. MasselGUARD restores them on import (the CLI too: `MasselGUARDcli import file.mgconf --password <pw>`).
 
 > The exported config contains the tunnel's **private key** - keep plain and QR exports private; use the encrypted format to share safely. Export is disabled when a managed policy locks *Tunnels*.
+
+### Endpoint IP version (IPv4 or IPv6)
+
+When the endpoint is a host name with both an IPv4 and an IPv6 address, WireGuard uses IPv4. **Endpoint IP version** on the Fields tab changes that for local tunnels:
+
+- **WireGuard default (IPv4 first)** - the behaviour above.
+- **Prefer IPv6** - IPv6 when the name has such an address and this PC has a route to it, otherwise IPv4.
+- **Let Windows decide** - the first address in the order Windows returns.
+
+The name is looked up when the tunnel connects. A route does not guarantee that the server can be reached over it: if the tunnel shows as connected but passes no traffic after choosing IPv6, switch back to the default. Companion tunnels are resolved by the WireGuard app, so the setting does not apply to them.
+
+How the choice is made, how it works with the kill switch and how to check which address is used: [Endpoint IP version explained](EndpointIpVersion.md).
 
 ### Split tunneling
 
@@ -485,7 +497,7 @@ Notifications raised together (e.g. Wi-Fi and DNS at start-up) are combined into
 
 ## 17. Settings: About
 
-A header card shows the theme's logo, **MasselGUARD**, the version and codename (e.g. `v4.6.0 · Wired Weasel`), the build stamp, the last update check and an update **status pill**:
+A header card shows the theme's logo, **MasselGUARD**, the version and codename (e.g. `v7 · Dual-stack Dolphin`), the build stamp, the last update check and an update **status pill**:
 
 - `↑` update available - **Update** installs it (download → extract → replace → relaunch)
 - `🚀` running ahead of the latest release (a development build)
@@ -691,8 +703,11 @@ The kill switch blocks all outbound traffic except through the active WireGuard 
 
 MasselGUARD adds `MasselGUARD_KS_`-prefixed Windows Firewall rules:
 - Sets the default outbound policy to **Block** on all profiles (Domain, Private, Public)
-- Allows the WireGuard tunnel adapter and the tunnel's endpoint (plus any split-tunnel *Exclude* ranges)
-- Removes the rules and restores **Allow** when the tunnel disconnects or the app exits
+- Allows the WireGuard tunnel adapter and the tunnel's endpoint (plus any split-tunnel *Exclude* ranges). A firewall rule needs an IP address, so a host name endpoint is looked up when the tunnel connects and the tunnel uses that same address
+- Removes the rules and restores the previous setting when the tunnel disconnects or the app exits
+- Works the same from the command line: `MasselGUARDcli connect` turns it on and `disconnect` turns it off. When MasselGUARD starts, a tunnel that is still running keeps its kill switch
+
+The rules cover IPv4 and IPv6. The kill switch changes only the firewall's *default* for outbound traffic, so outbound **allow rules that already exist** (built into Windows, or added by installed programs) still apply, and such traffic can leave outside the tunnel.
 
 ### Modes
 
@@ -847,7 +862,7 @@ After an unexpected drop it retries after 5 s, 10 s and 15 s, then gives up. Eve
 It shows *(controlled globally)* when that mode is **Always** in Settings → WireGuard. The auto-reconnect toggle is hidden when its mode is **Off**.
 
 **My internet stopped working after MasselGUARD crashed.**
-The kill switch firewall rules weren't cleaned up. Start MasselGUARD again - it removes them at start-up. Or open Windows Defender Firewall, delete the rules starting with `MasselGUARD_KS_`, and set the default outbound action back to Allow.
+The kill switch firewall rules weren't cleaned up. Start MasselGUARD again - it removes them at start-up for tunnels that are no longer running - or run `MasselGUARDcli disconnect-all` as Administrator. Or open Windows Defender Firewall, delete the rules starting with `MasselGUARD_KS_`, and set the default outbound action back to Allow.
 
 **How do the usage bars / rings work, and can I cap or cut off data usage?**
 See [§10](#10-data-usage). In short: each period compares against the tunnel's typical usage (**Use history**, informational) or a cap you set; **Kill at cap** disconnects at the cap.

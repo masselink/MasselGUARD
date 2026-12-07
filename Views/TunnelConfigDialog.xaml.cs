@@ -38,6 +38,7 @@ namespace MasselGUARD.Views
         // Day / week / month rows: "Use history" greys the cap box (see CapPeriodRow).
         private CapPeriodRow? _dailyRow, _weeklyRow, _monthlyRow;
         public string  ResultSplitMode         { get; private set; } = "off";
+        public string  ResultEndpointIpVersion { get; private set; } = Services.EndpointResolver.Default;
         public System.Collections.Generic.List<string> ResultSplitRanges { get; private set; } = new();
 
         private readonly string? _originalName;
@@ -74,7 +75,8 @@ namespace MasselGUARD.Views
                                   long existingMonthlyUsedBytes = 0,
                                   bool dailyUsesHistory = true, bool weeklyUsesHistory = true,
                                   bool monthlyUsesHistory = true,
-                                  (int day, int week, int month)? historyMB = null)
+                                  (int day, int week, int month)? historyMB = null,
+                                  string? existingEndpointIpVersion = null)
         {
             InitializeComponent();
             DefaultActionToggleLabel.Text  = "⚡ " + Lang.T("BehaviourDefaultAction");
@@ -145,6 +147,8 @@ namespace MasselGUARD.Views
                                            existingWeeklyCapMB,  weeklyUsesHistory,  historyMB?.week);
             _monthlyRow = new CapPeriodRow(MonthlyUseHistoryChk, MonthlyCapBox!, MonthlyCapKillChk!,
                                            existingMonthlyCapMB, monthlyUsesHistory, historyMB?.month);
+
+            SelectEndpointIp(existingEndpointIpVersion);
 
             // Split tunneling
             var splitMode = (existingSplitMode ?? "off").Trim().ToLowerInvariant();
@@ -300,8 +304,20 @@ namespace MasselGUARD.Views
                 PostDisconnectScript = CaptureScript(PostDisconnectBox, PostDisconnectEmbedBox, PostDisconnectEmbed),
                 SplitMode            = splitMode == "off" ? null : splitMode,
                 SplitRanges          = splitRanges.Count > 0 ? splitRanges : null,
+                EndpointIpVersion    = SelectedEndpointIp() is var ip && ip != Services.EndpointResolver.Default ? ip : null,
             };
         }
+
+        private void SelectEndpointIp(string? version)
+        {
+            var wanted = Services.EndpointResolver.Normalize(version);
+            EndpointIpBox.SelectedItem = EndpointIpBox.Items.OfType<System.Windows.Controls.ComboBoxItem>()
+                .FirstOrDefault(i => (string)i.Tag == wanted);
+        }
+
+        private string SelectedEndpointIp()
+            => (EndpointIpBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag as string
+               ?? Services.EndpointResolver.Default;
 
         /// <summary>
         /// Apply settings parsed from the Raw tab back onto the form controls, so
@@ -329,6 +345,8 @@ namespace MasselGUARD.Views
             if (s.PostConnectScript    != null) ReloadScript(PostConnectBox,    PostConnectEmbedBox,    PostConnectEmbed,    s.PostConnectScript);
             if (s.PreDisconnectScript  != null) ReloadScript(PreDisconnectBox,  PreDisconnectEmbedBox,  PreDisconnectEmbed,  s.PreDisconnectScript);
             if (s.PostDisconnectScript != null) ReloadScript(PostDisconnectBox, PostDisconnectEmbedBox, PostDisconnectEmbed, s.PostDisconnectScript);
+
+            if (s.EndpointIpVersion != null) SelectEndpointIp(s.EndpointIpVersion);
 
             // Split tunneling
             if (s.SplitMode != null)
@@ -469,6 +487,7 @@ namespace MasselGUARD.Views
                 }
             }
             ResultSplitRanges = splitRanges;
+            ResultEndpointIpVersion = SelectedEndpointIp();
             DialogResult = true;
         }
 

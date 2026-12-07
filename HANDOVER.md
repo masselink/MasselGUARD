@@ -1,7 +1,7 @@
 # MasselGUARD - Session Handover
 
 **Project:** MasselGUARD - WireGuard + DNS automation manager for Windows (.NET 10; WinExe GUI `MasselGUARD.exe` + console `MasselGUARDcli.exe`).
-**Current:** **6 - Mending Meerkat** (tunnel names with spaces, stopping the right tunnel service, the service install folder fix, license files; release text in [`docs/release-body-6.md`](docs/release-body-6.md)) is being prepared on `dev` and is not released yet; **5 - Background Badger** (tag `5.0`) is the latest published release. The version in code is `6`; the release tag is `6.0`.
+**Current:** **7 - Dual-stack Dolphin** (endpoint IP version, kill switch with a host name endpoint; explanation in [`docs/EndpointIpVersion.md`](docs/EndpointIpVersion.md), release text in [`docs/release-body-7.md`](docs/release-body-7.md)) is being prepared on `dev` and is not released yet. The version in code is `7`; the release tag will be `7.0`. **6 - Mending Meerkat** is merged to `main` (check on GitHub whether its release is published).
 **Where to start:** [`docs/Handoff-next-version.md`](docs/Handoff-next-version.md) (state of 5.0, what is left before a release, rules and traps), [`docs/ServiceBackend-Design.md`](docs/ServiceBackend-Design.md), [`docs/ServiceBackend-Security.md`](docs/ServiceBackend-Security.md). Architecture: [`CLAUDE.md`](CLAUDE.md). User-facing history: [`docs/WHATSNEW.md`](docs/WHATSNEW.md).
 > **Standing rules (carry every cycle):**
 > 1. **`Models/*.cs` stay WPF-free** - shared with the CLI.
@@ -33,6 +33,10 @@ From 5 on a release is a single number (5, 6, 7...). The release tag and the ver
 ## 3. Open items
 
 ### A. Needs a live-tunnel check
+- **Endpoint IP version (7):** **Prefer IPv6** against a dual-stack server, with and without the background service.
+- **Kill switch tunnel traffic (7), real firewall:** with the tunnel up and the kill switch on, ping through it must keep answering, and an enabled `MasselGUARD_KS_Allow_WG_<name>` rule must exist (it was never created before 7).
+- **Kill switch across processes (7), real firewall:** `connect` in the CLI then `disconnect`; start the app while a CLI-connected tunnel is up (the rules stay); disconnect it from the app; `disconnect-all` after a reboot. Check that the previous outbound policy comes back each time.
+- **Kill switch with a host name endpoint (7):** traffic passes; also drop and reconnect while outbound traffic is blocked, to confirm the name lookup still works then.
 - **Issue #50 - WireGuard-native stats + last handshake** read from the UAPI management pipe (`TunnelDll.GetWireGuardStats`, NetworkInterface fallback). Built and wired in 4.0.0; confirm on a connected tunnel that the status-dot tooltip shows a "Last handshake" line (no line = it fell back, still shows bytes).
 - **Split tunneling** (route/IP-based) exclude/include routing and its kill-switch interplay.
 - **ARM64** build not yet smoke-tested on real ARM64 hardware (DLLs are PE-verified `0xAA64`).
@@ -48,6 +52,7 @@ Prototyped on WinDivert and reverted (2026-09-10/11); the design and findings ar
 ---
 
 ## 4. Prior releases (condensed)
+- **6 - Mending Meerkat:** tunnel names with spaces, stopping only the right tunnel service, the service install folder fix, complete license files.
 - **5 - Background Badger:** the Windows service back-end (no UAC at start, headless automation, timed DNS override and bypass without the window, per-user autostart, machine-encrypted tunnel store, verified updates), the Browse DNS servers picker with an online list (`MasselGUARD-dnslist`), configurable bypass shortcut and default length, Test rule window, clearer DNS leak protection, single-number versions.
 - **4.6.0 - Wired Weasel:** wired-network rules (SSID, DNS suffix, gateway MAC, subnet, connection type, adapter), several conditions per rule, rule order = table order, create a rule from the current network, timed DNS bypass with Explorer menu and CLI, lighter on memory, resizable lists.
 - **4.5.0 - Resolving Raven:** the UI/settings overhaul (General > Feature settings, split Settings tabs, themeable section icons, Time | Event activity log, drag-reorder, fully translated interface).

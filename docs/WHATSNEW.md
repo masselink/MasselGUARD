@@ -1,3 +1,32 @@
+## v7 - Dual-stack Dolphin
+
+You can now choose whether a tunnel reaches its server over **IPv4 or IPv6**, and the **kill switch** handles endpoints given as a host name. [Endpoint IP version explained](EndpointIpVersion.md).
+
+### Endpoint IP version
+- **A new setting per tunnel**, under *Endpoint* in the tunnel editor, for server names that have both IPv4 and IPv6 addresses:
+  - **WireGuard default (IPv4 first)** - as before.
+  - **Prefer IPv6** - IPv6 when there is an address and a route to it, otherwise IPv4.
+  - **Let Windows decide** - the first address Windows returns.
+- Works with and without the background service, and when automation runs while the window is closed.
+- Travels with tunnel export and import, and `MasselGUARDcli info` shows it.
+
+### Kill switch
+- **Traffic through the tunnel works with the kill switch on** - the rule that allows the tunnel adapter was refused by Windows without any message, so a kill switch blocked everything, the tunnel included. If adding a rule fails now, the log says so.
+- **Host name endpoints** - the kill switch now allows the server's address when the endpoint is a host name. Before, only an IP address endpoint got a usable firewall rule.
+- With several peers, each server address is allowed.
+- **The command line uses it too** - `MasselGUARDcli connect` (also `--all` and `rawconnect`) now turns the kill switch on when the tunnel or the global mode asks for it. Before, it never did. **Check your scripts**: such a tunnel now blocks other traffic until you disconnect it.
+- **It can be removed from anywhere** - the app, the service and the command line can each turn off a kill switch another one turned on. `disconnect` and `disconnect-all` also clear one that outlived its tunnel.
+- **Starting MasselGUARD no longer lifts the kill switch of a tunnel that is still running.**
+
+### Command line
+- `disconnect` and `disconnect-all` report an error (exit code 1) when a tunnel cannot be stopped.
+- `connect` with config overrides now keeps the tunnel's split tunneling.
+
+### Upgrading
+- Update the **background service** together with the app. An older service ignores the new setting.
+
+---
+
 ## v6 - Mending Meerkat
 
 A maintenance release: tunnels with **spaces in their name** can connect, MasselGUARD takes more care about **which tunnel service it stops**, installing the **background service** is easier to get right, and the **third-party licenses** are complete and travel with the app.

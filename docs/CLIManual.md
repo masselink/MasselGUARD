@@ -1,6 +1,6 @@
 # MasselGUARD - CLI Manual
 
-**Version 4.6.0 - Wired Weasel**
+**Version 7 - Dual-stack Dolphin**
 
 MasselGUARD includes a full command-line interface for scripting, automation, and headless operation. The CLI and the GUI share the same WireGuard kernel driver and the same configuration - any change made via CLI is reflected in the GUI within ~1 second, and vice versa.
 
@@ -173,6 +173,8 @@ Active: 2
 
 Connects a tunnel by name. Optionally patches config fields before connecting without modifying the stored file.
 
+A tunnel with the **kill switch** (its own setting, or the global *Always* mode) gets it here too, and the result says `Kill switch is on.` It stays after the command ends, until you disconnect. This also applies to `connect --all` and `rawconnect`; note that with `--all`, a kill switch also blocks traffic of tunnels that have none.
+
 ```
 MasselGUARD connect <name>
 MasselGUARD connect --default
@@ -229,7 +231,7 @@ MasselGUARD connect "1.HomeVPN" --quiet
 
 ### disconnect
 
-Disconnects a named tunnel.
+Disconnects a named tunnel and removes its kill switch. If the tunnel already dropped but its kill switch is still blocking traffic, this removes it and exits with `0`. If the tunnel cannot be stopped, the kill switch stays and the exit code is `1`.
 
 ```
 MasselGUARD disconnect <name>
@@ -247,7 +249,7 @@ MasselGUARD disconnect "1.HomeVPN" --quiet
 
 ### disconnect-all
 
-Disconnects all active tunnels. Returns exit code `2` (already in desired state) when nothing is active.
+Disconnects all active tunnels. Without `--group` it also removes kill switches left behind by tunnels that are no longer running. Returns exit code `2` (already in desired state) when there was nothing to do, and `1` when a tunnel could not be stopped.
 
 ```
 MasselGUARD disconnect-all
@@ -319,11 +321,14 @@ The `Split:` line appears only when the tunnel has a route-based split configure
   "last_source":    "Rule: HomeWifi → HomeVPN",
   "last_connected": "2026-06-02T09:31:00+02:00",
   "split_mode":     "exclude",
-  "split_ranges":   ["192.168.1.0/24", "10.0.0.0/8"]
+  "split_ranges":   ["192.168.1.0/24", "10.0.0.0/8"],
+  "endpoint_ip":    "ipv6"
 }
 ```
 
 `split_mode` and `split_ranges` are `null` when the tunnel has no split configured.
+
+`endpoint_ip` is the tunnel's [endpoint IP version](EndpointIpVersion.md): `default` (IPv4 first), `ipv6` or `windows`. The text output shows an `Endpoint IP:` line only when it is not `default`. `connect` follows this setting.
 
 ---
 
@@ -643,7 +648,7 @@ MasselGUARD import <file>
 
 **Importing a `.mgconf` file:** A portable, password-encrypted export produced by the GUI's **Export tunnel** dialog (AES-256-GCM). Pass the password with `--password`; unlike `.conf.dpapi`, it decrypts on any machine. Without `--password` the import fails with a clear message.
 
-**Embedded MasselGUARD settings:** If the exported file was created with *Include MasselGUARD settings*, the tunnel's group, scripts, kill switch, auto-reconnect, data cap and notes are restored on import (a global `always` kill-switch / auto-reconnect policy still overrides the per-tunnel flag). The settings ride along as readable `# MasselGUARD-…` comment lines, which plain WireGuard clients ignore.
+**Embedded MasselGUARD settings:** If the exported file was created with *Include MasselGUARD settings*, the tunnel's group, scripts, kill switch, auto-reconnect, data cap, notes, split tunneling and endpoint IP version are restored on import (a global `always` kill-switch / auto-reconnect policy still overrides the per-tunnel flag). The settings ride along as readable `# MasselGUARD-…` comment lines, which plain WireGuard clients ignore.
 
 **Examples:**
 

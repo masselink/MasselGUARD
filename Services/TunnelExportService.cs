@@ -72,6 +72,7 @@ namespace MasselGUARD.Services
             // (unused per-app placeholder in 4.0.0). See docs/SplitTunneling-Design.md §10.
             public string?       SplitMode   { get; set; }
             public List<string>? SplitRanges { get; set; }
+            public string?       EndpointIpVersion { get; set; }
 
             public static TunnelSettings From(StoredTunnel t) => new()
             {
@@ -94,6 +95,8 @@ namespace MasselGUARD.Services
                               ? t.SplitMode : null,
                 SplitRanges = (t.SplitRanges != null && t.SplitRanges.Count > 0)
                               ? new List<string>(t.SplitRanges) : null,
+                EndpointIpVersion = EndpointResolver.Normalize(t.EndpointIpVersion) is var v && v != EndpointResolver.Default
+                              ? v : null,
             };
 
             public void ApplyTo(StoredTunnel t)
@@ -115,6 +118,7 @@ namespace MasselGUARD.Services
                 if (PostDisconnectScript != null) t.PostDisconnectScript = PostDisconnectScript;
                 if (SplitMode            != null) t.SplitMode            = SplitMode;
                 if (SplitRanges          != null) t.SplitRanges          = SplitRanges;
+                if (EndpointIpVersion    != null) t.EndpointIpVersion    = EndpointResolver.Normalize(EndpointIpVersion);
             }
         }
 
@@ -164,6 +168,7 @@ namespace MasselGUARD.Services
             Str("PostConnect",    s.PostConnectScript);
             Str("PreDisconnect",  s.PreDisconnectScript);
             Str("PostDisconnect", s.PostDisconnectScript);
+            Str("EndpointIpVersion", s.EndpointIpVersion);
             Str("SplitMode",      s.SplitMode);
             // Ranges never contain a comma, so a comma-joined value is safe and stays
             // on one line (no base64 needed).
@@ -258,6 +263,7 @@ namespace MasselGUARD.Services
                 case "PostConnect":    s.PostConnectScript    = val; break;
                 case "PreDisconnect":  s.PreDisconnectScript  = val; break;
                 case "PostDisconnect": s.PostDisconnectScript = val; break;
+                case "EndpointIpVersion": s.EndpointIpVersion = val; break;
                 case "SplitMode":      s.SplitMode            = val; break;
                 case "SplitRanges":
                 {
@@ -407,6 +413,12 @@ namespace MasselGUARD.Services
             var offSrc  = new StoredTunnel { Name = "o", SplitMode = "off" };
             var offText = BuildExportText(conf, TunnelSettings.From(offSrc));
             Check("export-off-omits-split", !offText.Contains("SplitMode") && !offText.Contains("SplitRanges"), offText);
+            Check("export-default-omits-ipversion", !offText.Contains("EndpointIpVersion"), offText);
+
+            var v6Text = BuildExportText(conf, TunnelSettings.From(new StoredTunnel { Name = "v", EndpointIpVersion = "ipv6" }));
+            var v6Dst = new StoredTunnel { Name = "v2" };
+            ParseImportText(v6Text).settings?.ApplyTo(v6Dst);
+            Check("ipversion-roundtrip", v6Dst.EndpointIpVersion == "ipv6", v6Text);
 
             return (passed, failed, failures);
         }

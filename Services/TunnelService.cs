@@ -188,8 +188,19 @@ namespace MasselGUARD.Services
             var viaStore = _ops as IStoredConnectOps;
             // tunnel.dll derives the tunnel name from the file name, and refuses spaces.
             var tempPath = Path.Combine(TempDir, TunnelName.Wire(stored.Name) + ".conf");
+            // Endpoint names are looked up here (service mode: in the service) when the tunnel prefers an
+            // IP version, or the kill switch needs the address for its firewall rule.
+            bool killSwitch = _ks != null && ShouldKillSwitch(stored, cfg);
+            var ipVersion = EndpointResolver.Normalize(stored.EndpointIpVersion);
+            string endpoints = "";
             if (viaStore == null)
             {
+                var prepared = EndpointResolver.Prepare(plaintext, ipVersion, killSwitch);
+                foreach (var line in prepared.Notes) _log.Info(line);
+                foreach (var line in prepared.Warnings) _log.Warn(line);
+                plaintext = prepared.Conf;
+                endpoints = prepared.AddressList ?? "";
+
                 // Write to secure temp file
                 Directory.CreateDirectory(TempDir);
                 WriteSecure(tempPath, plaintext);
@@ -210,8 +221,9 @@ namespace MasselGUARD.Services
             try
             {
                 _log.Info($"Connecting local tunnel: {stored.Name}");
+                string err;
                 bool ok2 = viaStore != null
-                    ? viaStore.ConnectStored(stored.Name, baseConf, split, msg => _log.Debug(msg), out string err)
+                    ? viaStore.ConnectStored(stored.Name, baseConf, split, ipVersion, killSwitch, msg => _log.Debug(msg), out endpoints, out err)
                     : _ops.Connect(stored.Name, tempPath, msg => _log.Debug(msg), out err);
                 if (ok2)
                 {
@@ -224,9 +236,14 @@ namespace MasselGUARD.Services
                     // Enable kill switch after the tunnel adapter is up. In exclude-mode split
                     // the excluded ranges must stay reachable off-tunnel, so allow them past the
                     // global block (design §6). Empty for include/off.
-                    if (_ks != null && ShouldKillSwitch(stored, cfg))
-                        _ks.Enable(stored.Name, KillSwitchService.ParseEndpointIp(plaintext),
-                                   _splitBackend.KillSwitchBypassRanges(split));
+                    if (viaStore != null && endpoints.Length > 0) _log.Info($"Endpoint address: {endpoints}");
+                    if (killSwitch)
+                    {
+                        if (endpoints.Length == 0)
+                            _log.Warn($"Kill switch: no endpoint address for {stored.Name}; traffic to the server is not allowed through.");
+                        _ks!.Enable(stored.Name, endpoints.Length > 0 ? endpoints : null,
+                                    _splitBackend.KillSwitchBypassRanges(split));
+                    }
                     return true;
                 }
                 _log.Warn($"TunnelDll: {err}");
