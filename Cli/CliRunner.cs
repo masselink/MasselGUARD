@@ -429,6 +429,7 @@ namespace MasselGUARD.Cli
         {
             var (cidrPass, cidrFail, cidrFailures) = Services.CidrMath.RunSelfTest();
             var (erPass,   erFail,   erFailures)   = Services.EndpointResolver.RunSelfTest();
+            var (efPass,   efFail,   efFailures)   = Services.EndpointRefresher.RunSelfTest();
             var (ksPass,   ksFail,   ksFailures)   = Services.KillSwitchService.RunSelfTest();
             var (backPass, backFail, backFailures) = Services.RouteBasedBackend.SelfTest();
             var (expPass,  expFail,  expFailures)  = Services.TunnelExportService.SelfTest();
@@ -456,6 +457,7 @@ namespace MasselGUARD.Cli
 
             foreach (var f in cidrFailures) CliOutput.Error($"FAIL CidrMath {f}");
             foreach (var f in erFailures)   CliOutput.Error($"FAIL EndpointResolver {f}");
+            foreach (var f in efFailures)   CliOutput.Error($"FAIL EndpointRefresher {f}");
             foreach (var f in ksFailures)   CliOutput.Error($"FAIL KillSwitch {f}");
             foreach (var f in backFailures) CliOutput.Error($"FAIL Backend {f}");
             foreach (var f in expFailures)  CliOutput.Error($"FAIL Export {f}");
@@ -481,9 +483,9 @@ namespace MasselGUARD.Cli
             foreach (var f in dlFailures)   CliOutput.Error($"FAIL DnsServerList {f}");
             foreach (var f in dpFailures)   CliOutput.Error($"FAIL DnsProbe {f}");
 
-            int pass = cidrPass + erPass + ksPass + backPass + expPass + dnsPass + netPass + rtPass + rePass + smPass + toPass + cpPass + scPass + opPass + rpPass + hkPass + tsPass + arPass + bpPass + ifPass + haPass + sfPass + ucPass + bcPass + dlPass + dpPass;
-            int fail = cidrFail + erFail + ksFail + backFail + expFail + dnsFail + netFail + rtFail + reFail + smFail + toFail + cpFail + scFail + opFail + rpFail + hkFail + tsFail + arFail + bpFail + ifFail + haFail + sfFail + ucFail + bcFail + dlFail + dpFail;
-            if (fail == 0) CliOutput.Ok($"Self-test: {pass} passed (CidrMath {cidrPass}, EndpointResolver {erPass}, KillSwitch {ksPass}, Backend {backPass}, Export {expPass}, DnsPolicy {dnsPass}, NetworkMatcher {netPass}, RuleTester {rtPass}, RuleEngine {rePass}, RuleSimulator {smPass}, TempOverride {toPass}, CommandPipe {cpPass}, Shortcut {scPass}, PrivilegedOps {opPass}, PrivilegedRpc {rpPass}, DnsHoldKeeper {hkPass}, TunnelStore {tsPass}, AutostartRunKey {arPass}, BypassPlan {bpPass}, InstallFiles {ifPass}, HeadlessPlanner {haPass}, SecureFolders {sfPass}, UpdateChecker {ucPass}, BypassClient {bcPass}, DnsServerList {dlPass}, DnsProbe {dpPass}).");
+            int pass = cidrPass + erPass + efPass + ksPass + backPass + expPass + dnsPass + netPass + rtPass + rePass + smPass + toPass + cpPass + scPass + opPass + rpPass + hkPass + tsPass + arPass + bpPass + ifPass + haPass + sfPass + ucPass + bcPass + dlPass + dpPass;
+            int fail = cidrFail + erFail + efFail + ksFail + backFail + expFail + dnsFail + netFail + rtFail + reFail + smFail + toFail + cpFail + scFail + opFail + rpFail + hkFail + tsFail + arFail + bpFail + ifFail + haFail + sfFail + ucFail + bcFail + dlFail + dpFail;
+            if (fail == 0) CliOutput.Ok($"Self-test: {pass} passed (CidrMath {cidrPass}, EndpointResolver {erPass}, EndpointRefresher {efPass}, KillSwitch {ksPass}, Backend {backPass}, Export {expPass}, DnsPolicy {dnsPass}, NetworkMatcher {netPass}, RuleTester {rtPass}, RuleEngine {rePass}, RuleSimulator {smPass}, TempOverride {toPass}, CommandPipe {cpPass}, Shortcut {scPass}, PrivilegedOps {opPass}, PrivilegedRpc {rpPass}, DnsHoldKeeper {hkPass}, TunnelStore {tsPass}, AutostartRunKey {arPass}, BypassPlan {bpPass}, InstallFiles {ifPass}, HeadlessPlanner {haPass}, SecureFolders {sfPass}, UpdateChecker {ucPass}, BypassClient {bcPass}, DnsServerList {dlPass}, DnsProbe {dpPass}).");
             else           CliOutput.Error($"Self-test: {pass} passed, {fail} failed.");
             return fail == 0 ? 0 : 1;
         }
@@ -836,6 +838,12 @@ namespace MasselGUARD.Cli
                     };
                     CliOutput.Info($"  Endpoint IP: {text}{(fromGlobal ? " (global setting)" : "")}");
                 }
+
+                if (isActive)
+                    foreach (var p in Services.WireGuardApi.GetPeers(tunnel.Name) ?? new())
+                        CliOutput.Info($"  Peer:    {(p.Address == null ? "no endpoint" : p.Address.Contains(':') ? $"[{p.Address}]:{p.Port}" : $"{p.Address}:{p.Port}")}, " +
+                                       $"handshake {(p.LastHandshakeUtc is { } h ? $"{(int)(DateTime.UtcNow - h).TotalSeconds} s ago" : "never")}, " +
+                                       $"sent {p.TxBytes} B, received {p.RxBytes} B");
 
                 if (lastSession != null)
                 {

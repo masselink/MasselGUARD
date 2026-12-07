@@ -237,6 +237,8 @@ When the endpoint is a host name with both an IPv4 and an IPv6 address, WireGuar
 
 The name is looked up when the tunnel connects. A route does not guarantee that the server can be reached over it: if the tunnel shows as connected but passes no traffic after choosing IPv6, switch back to the default. Companion tunnels are resolved by the WireGuard app, so the setting does not apply to them.
 
+**Re-check the server address when a tunnel stops answering** (Settings > WireGuard, off by default) keeps a host name endpoint working when you change networks or the server gets a new address: if data goes out and nothing comes back, another address of the server is tried without disconnecting. It works while MasselGUARD is open; see [the limits](EndpointIpVersion.md#re-check-the-server-address).
+
 How the choice is made, how it works with the kill switch and how to check which address is used: [Endpoint IP version explained](EndpointIpVersion.md).
 
 ### Split tunneling

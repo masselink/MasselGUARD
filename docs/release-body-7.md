@@ -19,7 +19,10 @@ When a server's name has both an IPv4 and an IPv6 address, WireGuard for Windows
 - **IPv6 only:** IPv6, or no connection. The log says why.
 - **Let Windows decide:** the first address Windows returns.
 
-MasselGUARD does not fall back on its own: if a tunnel connects but passes no traffic over IPv6, switch back to the default.
+If a tunnel connects but passes no traffic over IPv6, switch back to the default, or turn on the re-check below.
+
+**Re-check the server address (off by default)**
+When a tunnel with a host name endpoint stops answering, for example after moving to a network without IPv6, MasselGUARD can try another address of the server without disconnecting. Turn it on under Settings > WireGuard. It works while the app is open; see [the limits](docs/EndpointIpVersion.md#re-check-the-server-address).
 
 **Kill switch**
 - **Fixed: the kill switch also blocked the tunnel itself.** Traffic through the tunnel now passes.

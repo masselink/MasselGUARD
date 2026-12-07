@@ -38,6 +38,7 @@ namespace MasselGUARD.Services
         private readonly HistoryService     _history;
         private readonly IKillSwitchOps? _ks;
         private readonly ITunnelOps _ops;
+        private readonly EndpointRefresher _refresher;
         // Route/IP-based split backend (4.0.0). Stateless; a future WinDivert backend
         // would be selected here per SplitConfig. See docs/SplitTunneling-Design.md §4.
         private readonly ISplitTunnelBackend _splitBackend = new RouteBasedBackend();
@@ -59,6 +60,26 @@ namespace MasselGUARD.Services
             _history = history;
             _ks      = killSwitch;
             _ops     = tunnelOps ?? new TunnelDllOps();
+            _refresher = new EndpointRefresher(_ops);
+        }
+
+        /// <summary>A network change: stuck tunnels may be judged sooner.</summary>
+        public void NoteNetworkChanged() => _refresher.NetworkChanged(DateTime.UtcNow);
+
+        public bool IsWatchingEndpoint(string name) => _refresher.IsWatching(name);
+
+        /// <summary>Keeps a connected tunnel's server address working (see <see cref="EndpointRefresher"/>).
+        /// Blocks on name lookups and the service: call it off the UI thread.</summary>
+        public EndpointRefresher.Outcome CheckEndpoint(StoredTunnel stored, AppConfig cfg)
+        {
+            var outcome = _refresher.Check(stored.Name, DateTime.UtcNow, addresses =>
+            {
+                // The kill switch must allow the new address before WireGuard sends to it.
+                if (_ks != null && ShouldKillSwitch(stored, cfg))
+                    _ks.Enable(stored.Name, string.Join(",", addresses),
+                               _splitBackend.KillSwitchBypassRanges(Models.SplitConfig.From(stored)));
+            }, line => _log.Warn($"{stored.Name}: {line}"));
+            return outcome;
         }
 
         private static bool ShouldKillSwitch(StoredTunnel s, AppConfig cfg) =>
@@ -193,6 +214,9 @@ namespace MasselGUARD.Services
             // IP version, or the kill switch needs the address for its firewall rule.
             bool killSwitch = _ks != null && ShouldKillSwitch(stored, cfg);
             var ipVersion = EndpointResolver.Effective(stored.EndpointIpVersion, cfg.EndpointIpVersion);
+            // Remember the server name's addresses now, while the tunnel cannot affect the lookup.
+            if (cfg.EndpointRefresh) _refresher.Watch(stored.Name, plaintext, ipVersion);
+            else _refresher.Forget(stored.Name);
             string endpoints = "";
             var endpointWarnings = new List<string>();
             if (viaStore == null)
@@ -359,6 +383,7 @@ namespace MasselGUARD.Services
                     _log.Warn($"Disconnect failed ({stored.Name}): {disconnErr}");
                     return false;
                 }
+                _refresher.Forget(stored.Name);
                 LogDisconnect(stored.Name, finalStats, storeTraffic);
                 if (!string.IsNullOrEmpty(disconnErr)) _log.Warn(disconnErr);
                 _ks?.Disable(stored.Name);

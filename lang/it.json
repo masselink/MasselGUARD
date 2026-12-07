@@ -207,6 +207,8 @@
   "EndpointIpGlobal": "Usa impostazione globale",
   "EndpointIpV6Only": "Solo IPv6",
   "SettingsEndpointIpDesc": "Usata dai tunnel impostati su «Usa impostazione globale». Si applica quando l’endpoint è un nome host.",
+  "SettingsEndpointRefresh": "Ricontrolla l’indirizzo del server quando un tunnel non risponde più",
+  "SettingsEndpointRefreshDesc": "Per gli endpoint indicati con un nome host: se i dati partono ma non torna nulla, viene provato un altro indirizzo del server senza disconnettere. Vale dalla prossima connessione, finché MasselGUARD è aperto.",
   "SplitInvalidRange": "\"{0}\" non è un intervallo IP valido. Usa la notazione CIDR come 192.168.1.0/24.",
   "SplitPreviewLabel": "AllowedIPs effettivi (anteprima)",
   "SplitPreviewBase": "Base (IP consentiti)",

@@ -155,7 +155,7 @@ namespace MasselGUARD.ViewModels
 
             // Status poll
             _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            _timer.Tick += (_, _) => { RefreshTunnelStatus(); CheckSchedules(); CheckDnsTemp(); StatusTick?.Invoke(); };
+            _timer.Tick += (_, _) => { RefreshTunnelStatus(); CheckSchedules(); CheckDnsTemp(); CheckEndpoints(); StatusTick?.Invoke(); };
             _timer.Start();
 
             // WiFi events are handled by MainWindow which calls InitialWifiCheck()
@@ -283,6 +283,7 @@ namespace MasselGUARD.ViewModels
             if (primaryChanged)
             {
                 _lastHistoryKey = histKey;
+                if (!firstEvaluation) _tunnels.NoteNetworkChanged();
                 try { PrimaryNetworkChanged?.Invoke(snap.Primary); } catch { /* history must never break rules */ }
             }
 
@@ -951,6 +952,49 @@ namespace MasselGUARD.ViewModels
         /// </summary>
         private bool IsIntentionalDrop(TunnelEntryViewModel vm) =>
             _tunnels.ConsumeIntentionalDisconnect(vm.Name) || vm.UserDisconnected;
+
+        private int  _endpointTick;
+        private bool _checkingEndpoints;
+        private readonly HashSet<string> _endpointUnreadable = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Every 5 s: a connected tunnel that stopped answering gets another server address
+        /// (setting "EndpointRefresh"). The work blocks, so it runs off the UI thread.</summary>
+        private async void CheckEndpoints()
+        {
+            if (!_config.Config.EndpointRefresh || ++_endpointTick % 5 != 0 || _checkingEndpoints) return;
+            if (_lastSnapshot.IsEmpty) return;   // no network at all: nothing to try, and no reason to reconnect
+            _checkingEndpoints = true;
+            try
+            {
+                var cfg = _config.Config;
+                foreach (var t in TunnelList.Where(x => x.IsActive && x.IsLocal && _tunnels.IsWatchingEndpoint(x.Name)).ToList())
+                {
+                    var outcome = await System.Threading.Tasks.Task.Run(() => _tunnels.CheckEndpoint(t.StoredTunnel, cfg));
+                    if (outcome == EndpointRefresher.Outcome.Unreadable && _endpointUnreadable.Add(t.Name))
+                        _log.Warn($"{t.Name}: cannot read the running tunnel, so its server address is not re-checked.");
+                    if (outcome != EndpointRefresher.Outcome.NeedsReconnect || !t.IsActive) continue;
+
+                    // Last resort. A reconnect takes the tunnel (and a kill switch) down for a moment: only
+                    // with auto-reconnect on, and never when the kill switch is on.
+                    bool killSwitch = cfg.KillSwitchMode == "always" || t.StoredTunnel.KillSwitch;
+                    if (killSwitch || !TunnelService.ShouldAutoReconnect(t.StoredTunnel, cfg))
+                    {
+                        _log.Warn($"{t.Name}: the server does not answer on any known address. Disconnect and connect again " +
+                                  (killSwitch ? "(not done automatically while the kill switch is on)." : "(auto-reconnect is off)."));
+                        continue;
+                    }
+                    _log.Warn($"{t.Name}: the server does not answer on any known address; reconnecting.");
+                    _tunnels.Disconnect(t.StoredTunnel, cfg);
+                    _tunnels.ConsumeIntentionalDisconnect(t.Name);
+                    t.RefreshStatus();
+                    t.PendingConnectSource = "Auto-reconnect";
+                    await t.ConnectAsync();
+                    if (!t.IsActive) _ = AutoReconnectAsync(t);
+                }
+            }
+            catch (Exception ex) { _log.Debug($"Endpoint check: {ex.Message}"); }
+            finally { _checkingEndpoints = false; }
+        }
 
         private const int AutoReconnectMaxAttempts = 3;
 

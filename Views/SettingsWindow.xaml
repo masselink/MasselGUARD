@@ -728,6 +728,21 @@
                                         <ComboBoxItem Tag="ipv6only" Content="{Binding [EndpointIpV6Only], Source={x:Static local:Lang.Instance}}"/>
                                         <ComboBoxItem Tag="windows" Content="{Binding [EndpointIpWindows], Source={x:Static local:Lang.Instance}}"/>
                                     </ComboBox>
+                                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                        <ToggleButton x:Name="EndpointRefreshToggle"
+                                                      Style="{StaticResource ToggleSwitch}"
+                                                      Margin="0,0,8,0"
+                                                      Checked="EndpointRefresh_Changed"
+                                                      Unchecked="EndpointRefresh_Changed"/>
+                                        <TextBlock Text="{Binding [SettingsEndpointRefresh], Source={x:Static local:Lang.Instance}}"
+                                                   FontFamily="{DynamicResource Theme.FontFamily}"
+                                                   FontSize="10" Foreground="{DynamicResource TextPrimary}"
+                                                   VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding [SettingsEndpointRefreshDesc], Source={x:Static local:Lang.Instance}}"
+                                               FontFamily="{DynamicResource Theme.FontFamily}" FontSize="9"
+                                               Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"
+                                               Margin="0,4,0,0"/>
                                 </StackPanel>
                             </Border>
 

@@ -39,7 +39,7 @@ The setting only matters for a **host name**, also with *IPv6 only*. If the endp
 2. It picks an address according to your choice.
 3. It writes that address into the temporary copy of the config that WireGuard reads.
 
-Your stored config keeps the host name, so exports and edits are unchanged. The name is looked up again on every connect, including an automatic reconnect. It is not looked up again while the tunnel stays connected.
+Your stored config keeps the host name, so exports and edits are unchanged. The name is looked up again on every connect, including an automatic reconnect. While the tunnel stays connected it is only looked up again with [Re-check the server address](#re-check-the-server-address) on.
 
 With the default choice and no kill switch, MasselGUARD does not look up anything: WireGuard gets your config as it is.
 
@@ -69,6 +69,38 @@ Good to know about the kill switch in general:
 - It changes the firewall's default for outbound traffic. Outbound allow rules that already exist (built into Windows, or added by programs) still apply.
 - It works the same with `MasselGUARDcli connect`; `disconnect` turns it off.
 
+## Re-check the server address
+
+A connected tunnel keeps sending to the address it started with. That address can stop working: you move from a network with IPv6 to one without it, or your server gets a new IP address (dynamic DNS). **Re-check the server address when a tunnel stops answering** handles this without disconnecting. It is **off** by default: Settings > WireGuard, in the same card as Endpoint IP version.
+
+It applies to local tunnels whose endpoint is a **host name**.
+
+**When it acts.** All of these must be true:
+
+- the tunnel has been sending for at least 30 seconds and nothing came back;
+- the last handshake is 150 seconds old or older, or it is from before a recent network change;
+- the PC has a network.
+
+An idle tunnel sends nothing, so it is left alone.
+
+**What it does**, in this order:
+
+1. It tries another address that the name had when you connected, following your Endpoint IP version choice and skipping addresses this PC has no route to.
+2. When those are used up, it looks the name up again and tries what is new.
+3. When nothing is left, it reconnects the tunnel, but only if auto-reconnect is on for it **and** the kill switch is off. Otherwise the log asks you to disconnect and connect again.
+
+After that it waits five minutes before another round. With the kill switch on, the firewall rule is updated to the new address before the switch. The log shows, at the **Normal** level:
+
+> vpn: No reply from vpn.example.com at 2001:db8::5; now trying 203.0.113.5.
+
+**Limits**
+
+- It works while MasselGUARD is open, for tunnels that the app connected after you turned the setting on. Not for `MasselGUARDcli connect`, automation running while the window is closed, tunnels that were already up when the app started, or companion tunnels.
+- A **full tunnel** (`AllowedIPs = 0.0.0.0/0`) that has stopped answering also blocks the new name lookup, so only the addresses saved at connect time can be tried. A new dynamic DNS address then needs a reconnect.
+- With the background service, the installed service must be the same version as the app.
+
+`MasselGUARDcli info <name>` shows each peer's current address, last handshake and byte counts for a running tunnel (elevated).
+
 ## Check which address is used
 
 Set the log level to **Enhanced** (Settings > Activity log), then connect.
@@ -94,7 +126,7 @@ Resolve-DnsName vpn.example.com
 
 | What you see | Likely cause and what to do |
 |---|---|
-| Connected, but no traffic after choosing IPv6 | A route exists but the server cannot be reached over it: the server does not listen on IPv6, or a firewall in between drops it. Switch back to the default. MasselGUARD does not fall back by itself. |
+| Connected, but no traffic after choosing IPv6 | A route exists but the server cannot be reached over it: the server does not listen on IPv6, or a firewall in between drops it. Switch back to the default, or turn on **Re-check the server address**, which tries the other addresses. |
 | Still IPv4 with **Prefer IPv6** | The name has no IPv6 (`AAAA`) record, or this PC has no IPv6 route. Check with `Resolve-DnsName`. |
 | The setting seems to have no effect, or `invalid endpoint IP version`, with the background service | The installed service is older than the app. Update it, for example by installing the new version over the old one. |
 | The setting is not shown | The tunnel is a companion tunnel. The WireGuard app resolves those itself. |
@@ -102,7 +134,8 @@ Resolve-DnsName vpn.example.com
 ## Command line and files
 
 - `MasselGUARDcli info <name>` shows `Endpoint IP:` when the tunnel has its own choice or the global one is not the default; with `--json`, `endpoint_ip` is the mode in use and `endpoint_ip_setting` the tunnel's choice.
-- `MasselGUARDcli connect` follows the setting.
+- `MasselGUARDcli connect` follows the Endpoint IP version setting.
+- `EndpointRefresh` in `config.json` is the re-check setting (`false` by default).
 - A tunnel export with MasselGUARD settings carries a tunnel's own choice as `# MasselGUARD-EndpointIpVersion: ipv6` (or `default`, `ipv6only`, `windows`); *Use global setting* is not written. Other WireGuard clients ignore the line.
 - In `config.json` it is `EndpointIpVersion`: globally `default`, `ipv6`, `ipv6only` or `windows`; per tunnel also `global`.
 

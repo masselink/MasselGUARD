@@ -155,7 +155,7 @@ namespace MasselGUARD.Services
         }
 
         /// <summary>True when Windows has a route to the address (connecting a UDP socket sends nothing).</summary>
-        private static bool HasRoute(IPAddress address)
+        internal static bool HasRoute(IPAddress address)
         {
             try
             {

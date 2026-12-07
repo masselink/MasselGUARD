@@ -204,6 +204,8 @@
   "EndpointIpGlobal": "全体設定を使用",
   "EndpointIpV6Only": "IPv6 のみ",
   "SettingsEndpointIpDesc": "「全体設定を使用」のトンネルに適用されます。エンドポイントがホスト名の場合に有効です。",
+  "SettingsEndpointRefresh": "トンネルが応答しなくなったらサーバーのアドレスを再確認する",
+  "SettingsEndpointRefreshDesc": "ホスト名で指定したエンドポイントが対象です。データを送っても何も返らない場合、切断せずにサーバーの別のアドレスを試します。次回の接続から、MasselGUARD の起動中に有効です。",
   "SplitInvalidRange": "「{0}」は有効なIP範囲ではありません。192.168.1.0/24 のようなCIDR表記を使用してください。",
   "SplitPreviewLabel": "実効 AllowedIPs（プレビュー）",
   "SplitPreviewBase": "ベース（許可 IP）",

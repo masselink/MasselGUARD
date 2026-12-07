@@ -16,6 +16,10 @@ namespace MasselGUARD.Services
         bool Disconnect(string tunnelName, out string error);
         bool IsRunning(string tunnelName);
         TunnelDll.TunnelStats GetTrafficStats(string tunnelName);
+        /// <summary>The peers of a running tunnel; null when they cannot be read.</summary>
+        List<PeerState>? GetPeers(string tunnelName);
+        /// <summary>Changes one peer's endpoint on the running tunnel.</summary>
+        bool SetPeerEndpoint(string tunnelName, string publicKey, string address, int port, out string error);
     }
 
     /// <summary>Firewall kill switch.</summary>
@@ -98,6 +102,12 @@ namespace MasselGUARD.Services
             => TunnelDll.Disconnect(tunnelName, out error);
         public bool IsRunning(string tunnelName) => TunnelDll.IsRunning(tunnelName);
         public TunnelDll.TunnelStats GetTrafficStats(string tunnelName) => TunnelDll.GetTrafficStats(tunnelName);
+        public List<PeerState>? GetPeers(string tunnelName) => WireGuardApi.GetPeers(tunnelName);
+        public bool SetPeerEndpoint(string tunnelName, string publicKey, string address, int port, out string error)
+        {
+            if (!System.Net.IPAddress.TryParse(address, out var ip)) { error = "invalid address"; return false; }
+            return WireGuardApi.SetEndpoint(tunnelName, publicKey, ip, port, out error);
+        }
     }
 
     /// <summary>Records every call as text, for selftests of call sequences. Never touches the system.</summary>
@@ -125,6 +135,14 @@ namespace MasselGUARD.Services
         }
         public bool IsRunning(string tunnelName) => _running.Contains(tunnelName);
         public TunnelDll.TunnelStats GetTrafficStats(string tunnelName) => default;
+        public List<PeerState>? Peers = new();
+        public List<PeerState>? GetPeers(string tunnelName) => Peers;
+        public bool SetPeerEndpoint(string tunnelName, string publicKey, string address, int port, out string error)
+        {
+            Calls.Add($"tunnel.setendpoint {tunnelName} {address}:{port}");
+            error = "";
+            return true;
+        }
 
         public void Enable(string tunnelName, string? endpointIp, IReadOnlyList<string>? bypassRanges = null)
             => Calls.Add($"ks.enable {tunnelName} {endpointIp ?? "-"} bypass={bypassRanges?.Count ?? 0}");

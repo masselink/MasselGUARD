@@ -70,7 +70,7 @@ One JSON line per request over the pipe `MasselGUARD.Service`, one JSON line bac
 | Group | Ops |
 |---|---|
 | General | `ping` |
-| Tunnels | `tunnel.connect` (config in the request), `tunnel.connectstored` (by name + config hash + split intent + endpoint IP version; the reply carries the endpoint addresses), `tunnel.disconnect` |
+| Tunnels | `tunnel.connect` (config in the request), `tunnel.connectstored` (by name + config hash + split intent + endpoint IP version; the reply carries the endpoint addresses), `tunnel.disconnect`, `tunnel.peers`, `tunnel.setendpoint` (read the peers of a running tunnel; give one peer a new endpoint) |
 | Store | `store.put`, `store.prune` |
 | Kill switch | `ks.enable` (one endpoint address or a comma-separated list), `ks.disable`, `ks.disableall`, `ks.cleanup` |
 | DNS | `dns.apply`, `dns.auto`, `dns.restore`, `dns.restoreall`, `dns.has`, `dns.count` |

@@ -210,6 +210,8 @@
   "EndpointIpGlobal": "Usar la configuración global",
   "EndpointIpV6Only": "Solo IPv6",
   "SettingsEndpointIpDesc": "Para los túneles con «Usar la configuración global». Se aplica cuando el extremo es un nombre de host.",
+  "SettingsEndpointRefresh": "Revisar la dirección del servidor cuando un túnel deja de responder",
+  "SettingsEndpointRefreshDesc": "Para extremos indicados con un nombre de host: si se envían datos y no llega nada, se prueba otra dirección del servidor sin desconectar. Se aplica desde la próxima conexión, mientras MasselGUARD esté abierto.",
   "SplitInvalidRange": "«{0}» no es un rango de IP válido. Use notación CIDR como 192.168.1.0/24.",
   "SplitPreviewLabel": "AllowedIPs efectivas (vista previa)",
   "SplitPreviewBase": "Base (IPs permitidas)",

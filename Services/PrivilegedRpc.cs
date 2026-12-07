@@ -29,6 +29,8 @@ namespace MasselGUARD.Services
         public string? Guid      { get; set; }
         public string? Families  { get; set; }
         public string? Endpoint  { get; set; }
+        public string? PublicKey { get; set; }
+        public int Port          { get; set; }
         public List<string>? Bypass { get; set; }
         public DnsProfile? Profile  { get; set; }
         public string? ProfileId    { get; set; }
@@ -138,6 +140,18 @@ namespace MasselGUARD.Services
             var parts = ip.Split(',');
             return parts.Length <= EndpointResolver.MaxAddresses && parts.All(p => p.Length <= 64 && IPAddress.TryParse(p, out _))
                 ? null : "invalid endpoint address";
+        }
+
+        /// <summary>A new server address for a running tunnel: one peer key, one ordinary unicast address, a port.</summary>
+        public static string? PeerEndpoint(string? publicKey, string? address, int port)
+        {
+            Span<byte> key = stackalloc byte[33];
+            if (publicKey == null || publicKey.Length > 44 || !Convert.TryFromBase64String(publicKey, key, out int n) || n != 32) return "invalid public key";
+            if (address == null || address.Length > 64 || !IPAddress.TryParse(address, out var ip)) return "invalid endpoint address";
+            if (IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any) || ip.Equals(IPAddress.Broadcast)
+                || ip.IsIPv6Multicast || (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && ip.GetAddressBytes()[0] is >= 224 and <= 239))
+                return "invalid endpoint address";
+            return port is >= 1 and <= 65535 ? null : "invalid port";
         }
 
         public static string? IpVersion(string? v) =>
@@ -304,6 +318,15 @@ namespace MasselGUARD.Services
                     if ((err = RpcValidator.Name(r.Name)) != null) return RpcResponse.Fail(err);
                     if (_tunnelAllowed != null && !_tunnelAllowed(r.Name!)) return RpcResponse.Fail(NameClash);
                     { bool ok = _tunnels.Disconnect(r.Name!, out var derr); return new RpcResponse { Ok = ok, Flag = ok, Error = derr ?? "" }; }
+
+                case "tunnel.peers":
+                    if ((err = RpcValidator.Name(r.Name)) != null) return RpcResponse.Fail(err);
+                    if (_tunnelAllowed != null && !_tunnelAllowed(r.Name!)) return RpcResponse.Fail(NameClash);
+                    { var peers = _tunnels.GetPeers(r.Name!); return peers == null ? RpcResponse.Fail("cannot read the tunnel") : new RpcResponse { Ok = true, Text = System.Text.Json.JsonSerializer.Serialize(peers) }; }
+                case "tunnel.setendpoint":
+                    if ((err = RpcValidator.Name(r.Name) ?? RpcValidator.PeerEndpoint(r.PublicKey, r.Endpoint, r.Port)) != null) return RpcResponse.Fail(err);
+                    if (_tunnelAllowed != null && !_tunnelAllowed(r.Name!)) return RpcResponse.Fail(NameClash);
+                    { bool ok = _tunnels.SetPeerEndpoint(r.Name!, r.PublicKey!, r.Endpoint!, r.Port, out var serr); return new RpcResponse { Ok = ok, Flag = ok, Error = serr ?? "" }; }
 
                 case "ks.enable":
                     if ((err = RpcValidator.Name(r.Name) ?? RpcValidator.Endpoint(r.Endpoint) ?? RpcValidator.Bypass(r.Bypass)) != null) return RpcResponse.Fail(err);
@@ -615,6 +638,21 @@ namespace MasselGUARD.Services
         public void PruneStored(IEnumerable<string> keepNames) =>
             Fire(new RpcRequest { Op = "store.prune", Names = keepNames.ToList() });
 
+        public List<PeerState>? GetPeers(string tunnelName)
+        {
+            var resp = Call(new RpcRequest { Op = "tunnel.peers", Name = tunnelName });
+            if (resp is not { Ok: true }) return null;
+            try { return System.Text.Json.JsonSerializer.Deserialize<List<PeerState>>(resp.Text); }
+            catch { return null; }
+        }
+
+        public bool SetPeerEndpoint(string tunnelName, string publicKey, string address, int port, out string error)
+        {
+            var resp = Call(new RpcRequest { Op = "tunnel.setendpoint", Name = tunnelName, PublicKey = publicKey, Endpoint = address, Port = port });
+            error = resp == null ? "MasselGUARD service not reachable: " + LastError : resp.Error;
+            return resp is { Ok: true, Flag: true };
+        }
+
         public bool Disconnect(string tunnelName, out string error)
         {
             var resp = Call(new RpcRequest { Op = "tunnel.disconnect", Name = tunnelName });
@@ -721,6 +759,17 @@ namespace MasselGUARD.Services
             int before = fake.Calls.Count;
             Check(!disp.Handle(new RpcRequest { Op = "tunnel.connect", Name = "t1", Conf = "PostUp=x" }).Ok && fake.Calls.Count == before, "dispatch: invalid conf never reaches ops");
             Check(!disp.Handle(new RpcRequest { Op = "tunnel.disconnect", Name = "../x" }).Ok && fake.Calls.Count == before, "dispatch: invalid name never reaches ops");
+
+            var pk = Convert.ToBase64String(new byte[32]);
+            Check(RpcValidator.PeerEndpoint(pk, "203.0.113.5", 51820) == null && RpcValidator.PeerEndpoint(pk, "2001:db8::5", 1) == null, "peer endpoint: v4 and v6 accepted");
+            Check(RpcValidator.PeerEndpoint("short", "203.0.113.5", 1) != null && RpcValidator.PeerEndpoint(pk, "vpn.example.com", 1) != null && RpcValidator.PeerEndpoint(pk, "203.0.113.5", 0) != null, "peer endpoint: bad key, host name and port refused");
+            Check(RpcValidator.PeerEndpoint(pk, "127.0.0.1", 1) != null && RpcValidator.PeerEndpoint(pk, "::1", 1) != null && RpcValidator.PeerEndpoint(pk, "224.0.0.1", 1) != null && RpcValidator.PeerEndpoint(pk, "0.0.0.0", 1) != null, "peer endpoint: loopback, multicast and any refused");
+            before = fake.Calls.Count;
+            Check(!disp.Handle(new RpcRequest { Op = "tunnel.setendpoint", Name = "t1", PublicKey = pk, Endpoint = "127.0.0.1", Port = 1 }).Ok && fake.Calls.Count == before, "dispatch: bad endpoint never reaches ops");
+            Check(disp.Handle(new RpcRequest { Op = "tunnel.setendpoint", Name = "t1", PublicKey = pk, Endpoint = "203.0.113.5", Port = 51820 }).Ok && fake.Calls.Contains("tunnel.setendpoint t1 203.0.113.5:51820"), "dispatch: set endpoint");
+            fake.Peers = new List<PeerState> { new(pk, "203.0.113.5", 51820, 2, 3, null) };
+            var pr = disp.Handle(new RpcRequest { Op = "tunnel.peers", Name = "t1" });
+            Check(pr.Ok && System.Text.Json.JsonSerializer.Deserialize<List<PeerState>>(pr.Text)![0] == fake.Peers[0], "dispatch: peers round-trip");
             Check(!disp.Handle(new RpcRequest { Op = "format.disk" }).Ok, "dispatch: unknown op rejected");
             var gid = System.Guid.NewGuid().ToString();
             Check(disp.Handle(new RpcRequest { Op = "dns.apply", Guid = gid, Families = "both", Profile = good }).Flag, "dispatch: dns apply");

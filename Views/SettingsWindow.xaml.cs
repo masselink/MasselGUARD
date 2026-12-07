@@ -249,6 +249,7 @@ namespace MasselGUARD.Views
             L(KsModePerTunnel, "KillSwitchMode"); D(KsModeAlways, "KillSwitchMode");
             L(SkipTunnelValidationToggle, "SkipTunnelValidation");
             L(GlobalEndpointIpBox, "EndpointIpVersion");
+            L(EndpointRefreshToggle, "EndpointRefresh");
 
             // DNS
             L(ShowDnsIndicatorToggle, "ShowDnsIndicator");
@@ -2679,7 +2680,14 @@ namespace MasselGUARD.Views
             var wanted = Services.EndpointResolver.Normalize(_draft.EndpointIpVersion);
             GlobalEndpointIpBox.SelectedItem = GlobalEndpointIpBox.Items
                 .OfType<System.Windows.Controls.ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == wanted);
+            EndpointRefreshToggle.IsChecked = _draft.EndpointRefresh;
             _loading = false;
+        }
+
+        private void EndpointRefresh_Changed(object sender, System.Windows.RoutedEventArgs e)
+        {
+            if (_loading) return;
+            _draft.EndpointRefresh = EndpointRefreshToggle.IsChecked == true;
         }
 
         private void GlobalEndpointIp_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
@@ -3029,6 +3037,7 @@ namespace MasselGUARD.Views
             _main.ConfigSvc.Config.KillSwitchMode      = _draft.KillSwitchMode;
             _main.ConfigSvc.Config.SkipTunnelValidation = _draft.SkipTunnelValidation;
             _main.ConfigSvc.Config.EndpointIpVersion   = _draft.EndpointIpVersion;
+            _main.ConfigSvc.Config.EndpointRefresh     = _draft.EndpointRefresh;
             _main.ConfigSvc.Config.CapIndicatorStyle   = _draft.CapIndicatorStyle;
             _main.ConfigSvc.Config.TrustedNetworks     = _draft.TrustedNetworks;
             _main.ConfigSvc.Config.PrimaryNetworkMode  = _draft.PrimaryNetworkMode;
@@ -3106,6 +3115,7 @@ namespace MasselGUARD.Views
             Check(Lang.T("SettingsKillSwitchModeTitle"),      before.KillSwitchMode,        after.KillSwitchMode);
             Check(Lang.T("SettingsAutoReconnectModeTitle"),   before.AutoReconnectMode,     after.AutoReconnectMode);
             Check(Lang.T("EndpointIpLabel"),                  before.EndpointIpVersion,     after.EndpointIpVersion);
+            Check(Lang.T("SettingsEndpointRefresh"),          before.EndpointRefresh,       after.EndpointRefresh);
             Check("Font override",         before.FontOverrideEnabled,   after.FontOverrideEnabled);
             Check("Font family",           before.FontOverrideFamily,    after.FontOverrideFamily);
             Check("Font size",             before.FontOverrideSize,      after.FontOverrideSize);

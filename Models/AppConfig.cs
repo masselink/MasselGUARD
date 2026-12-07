@@ -382,6 +382,9 @@ namespace MasselGUARD.Models
         /// <summary>"default" | "ipv6" | "ipv6only" | "windows" - for tunnels set to "global".</summary>
         public string EndpointIpVersion { get; set; } = "default";
 
+        /// <summary>Re-check the server address of a connected tunnel that stops answering.</summary>
+        public bool EndpointRefresh { get; set; }
+
         // ── Validation ────────────────────────────────────────────────────────
         /// <summary>
         /// Bypass switch for pre-flight WireGuard config validation.

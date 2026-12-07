@@ -210,6 +210,8 @@
   "EndpointIpGlobal": "Algemene instelling gebruiken",
   "EndpointIpV6Only": "Alleen IPv6",
   "SettingsEndpointIpDesc": "Voor tunnels met \"Algemene instelling gebruiken\". Geldt wanneer het endpoint een hostnaam is.",
+  "SettingsEndpointRefresh": "Serveradres opnieuw controleren als een tunnel niet meer antwoordt",
+  "SettingsEndpointRefreshDesc": "Voor endpoints met een hostnaam: als er gegevens uitgaan maar niets terugkomt, wordt een ander adres van de server geprobeerd zonder de verbinding te verbreken. Geldt vanaf de volgende verbinding, zolang MasselGUARD geopend is.",
   "SplitInvalidRange": "\"{0}\" is geen geldig IP-bereik. Gebruik CIDR-notatie zoals 192.168.1.0/24.",
   "SplitPreviewLabel": "Effectieve AllowedIPs (voorbeeld)",
   "SplitPreviewBase": "Basis (Toegestane IP's)",

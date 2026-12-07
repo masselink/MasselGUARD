@@ -957,3 +957,14 @@ Direct mode does this in `TunnelService.Connect`. In service mode and headless a
 The service is part of the same executable, so window and service must be the same version for the preference to apply.
 
 Over `tunnel.connectstored` the lookup warnings come back in `Warnings` and a refusal in `Error`; the service's notes are not returned, and the window logs the addresses. User-facing explanation: [`EndpointIpVersion.md`](EndpointIpVersion.md).
+
+### Re-checking a running tunnel's endpoint
+
+`AppConfig.EndpointRefresh` (off by default, in `PresetService.PolicyFields`) lets the window change a peer's endpoint on a running adapter. The tunnel service itself resolves names only once.
+
+- `Services/WireGuardApi` calls `WireGuardGetConfiguration` / `WireGuardSetConfiguration` of `wireguard.dll` on an **opened** adapter, handling the structures as bytes at the `wireguard.h` offsets. The update carries one peer with `HAS_PUBLIC_KEY | HAS_ENDPOINT | UPDATE_ONLY`, so keys, allowed IPs and other peers stay.
+- `Services/EndpointRefresher` holds `StallDetector` (30 s of unanswered sends, a pause over 60 s starts over; handshake 150 s old, or older than a network change in the last 3 minutes) and the choice of the next address: those saved at connect time, then a new lookup, then `NeedsReconnect`; a new round after 5 minutes. Pure apart from the lookup and route check, which are injected in the self-test.
+- `TunnelService.Connect` calls `Watch` for host name peers; `CheckEndpoint` updates the kill switch rules before the switch. `MainViewModel.CheckEndpoints` runs it every 5 s off the UI thread and reconnects only with auto-reconnect on and no kill switch.
+- Service mode uses the RPC ops `tunnel.peers` and `tunnel.setendpoint` (32-byte key, unicast address, port 1-65535, tunnel must be ours).
+
+A full tunnel installs WFP filters that block traffic outside the tunnel for other processes, so a new lookup fails while it is stuck. Watching is in memory only: it does not cover the CLI, headless automation or tunnels already up when the app starts.

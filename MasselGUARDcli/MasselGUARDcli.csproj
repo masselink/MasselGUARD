@@ -41,6 +41,8 @@
     <Compile Include="..\Infrastructure\*.cs" />
     <Compile Include="..\Services\CidrMath.cs" />
     <Compile Include="..\Services\EndpointResolver.cs" />
+    <Compile Include="..\Services\WireGuardApi.cs" />
+    <Compile Include="..\Services\EndpointRefresher.cs" />
     <Compile Include="..\Services\CommandPipe.cs" />
     <Compile Include="..\Services\PrivilegedOps.cs" />
     <Compile Include="..\Services\PrivilegedRpc.cs" />
