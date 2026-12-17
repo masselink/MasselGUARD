@@ -215,6 +215,28 @@ namespace MasselGUARD.Services
             catch (Exception ex) { return $"'{path}': {ex.Message}"; }
         }
 
+        /// <summary><c>%ProgramData%\MasselGUARD</c>, the root of the service's data folders (same as <c>ServiceHost.DataDir</c>).</summary>
+        public static string DataRoot => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "MasselGUARD");
+
+        /// <summary>Ensures <see cref="DataRoot"/> and every folder of <paramref name="relative"/> under it (SYSTEM + Administrators
+        /// only, trusted owner, see <see cref="Ensure"/>) and returns the full path, or null with the reason in
+        /// <paramref name="error"/>. Used by elevated work outside the service: approved scripts, the copy of a script that runs,
+        /// and an update's download and batch file (issues #70, #71). Needs an elevated process.</summary>
+        public static string? EnsureDataSub(string relative, out string? error)
+        {
+            error = null;
+            var path = DataRoot;
+            if ((error = Ensure(path, usersCanRead: false)) != null) return null;
+            foreach (var part in relative.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (part == "." || part == "..") { error = $"'{relative}' is not a plain sub-folder."; return null; }
+                path = Path.Combine(path, part);
+                if ((error = Ensure(path, usersCanRead: false)) != null) return null;
+            }
+            return path;
+        }
+
         // ── self-test ───────────────────────────────────────────────────────────────
 
         public static (int pass, int fail, List<string> failures) RunSelfTest()

@@ -25,6 +25,12 @@ You can now choose whether a tunnel reaches its server over **IPv4 or IPv6**, ha
 - **Starting MasselGUARD no longer lifts the kill switch of a tunnel that is still running.**
 - **No more "Enabled" when it is not.** If Windows Firewall cannot be opened, does not keep the outbound block, or is controlled by a group policy, the log shows a warning saying the kill switch is not in place. With the background service, a kill switch the service could not turn on now shows in the app's log too.
 
+### Security
+- **Scripts no longer run as administrator unless you approved them** ([#70](https://github.com/masselink/MasselGUARD/issues/70)). Without the background service MasselGUARD runs elevated, and a program running as you could add a script to `config.json` that then ran elevated. Now a script runs elevated only when its exact content was approved by saving the tunnel in the editor. **After updating, open each tunnel that has scripts and save it once**, or its scripts are skipped (the log says so). Scripts run from a protected copy: use `%MASSELGUARD_SCRIPT_DIR%` instead of `%~dp0` to find the script's own folder. Only `.bat`, `.cmd` and `.ps1` files are run, and a script is stopped after 5 minutes.
+- **Updates no longer run from `%TEMP%`** ([#71](https://github.com/masselink/MasselGUARD/issues/71)): an elevated update unpacks and runs its batch in a new folder only administrators can change.
+- The install folder is taken from the registry when elevated, not from `config.json`.
+- A [security policy](../SECURITY.md) says how to report a vulnerability privately ([#69](https://github.com/masselink/MasselGUARD/issues/69)).
+
 ### Command line
 - `disconnect` and `disconnect-all` report an error (exit code 1) when a tunnel cannot be stopped.
 - `connect` with config overrides now keeps the tunnel's split tunneling.

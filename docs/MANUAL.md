@@ -633,7 +633,11 @@ Imported, everything applies; as a preset only `KillSwitchMode`, `UpdateCheckFre
 
 ## 24. Pre/post scripts
 
-Four hook points per tunnel - **Before connect**, **After connect**, **Before disconnect**, **After disconnect** - in the tunnel editor's **Fields** tab. Point to a `.bat` or `.ps1` file (**Browse…**) or **Embed** a script inline. Scripts run as the current user; exit code 0 means success. Output is logged at the Enhanced log level.
+Four hook points per tunnel - **Before connect**, **After connect**, **Before disconnect**, **After disconnect** - in the tunnel editor's **Fields** tab. Point to a `.bat` or `.ps1` file (**Browse…**) or **Embed** a script inline. Scripts run with the rights of the process that connects the tunnel; exit code 0 means success. Output is logged at the Enhanced log level. A `.bat`, `.cmd` or `.ps1` file can be given; other file types are refused.
+
+**Approval when running elevated.** Without the background service, MasselGUARD runs elevated, and so would every script. Because `config.json` can be changed by any program running as you, without a UAC prompt, a script only runs elevated when its exact content was approved: saving the tunnel in the editor (in the elevated app) approves its scripts as they are at that moment. A script changed afterwards (the file on disk, or the config by hand), or one that came in with an imported tunnel, is not run; the log says *Script not run: it was not approved* and you approve it by opening the tunnel in the editor and saving it. With the background service the app runs unelevated, scripts run with your own rights and need no approval.
+
+The script runs from a copy in a protected folder, so `%~dp0` / `$PSScriptRoot` point at that copy. A script given by path starts in its own folder (the working directory), and finds that folder in `%MASSELGUARD_SCRIPT_DIR%`; `%MASSELGUARD_TUNNEL%` and `%MASSELGUARD_HOOK%` hold the tunnel name and the hook. A script that runs longer than 5 minutes is stopped.
 
 ---
 

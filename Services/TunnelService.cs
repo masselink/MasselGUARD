@@ -586,7 +586,9 @@ namespace MasselGUARD.Services
             _log.Info($"[Script:{hook}] exit={result.ExitCode}" +
                 (string.IsNullOrEmpty(result.Output) ? "" : $" - {result.Output}"));
             if (result.ExitCode != 0)
-                _log.Warn($"Script {hook} exited {result.ExitCode}");
+                _log.Warn($"Script {hook} exited {result.ExitCode}" +
+                    // -1 = not run or stopped (e.g. not approved, issue #70): the reason must show at the Normal log level.
+                    (result.ExitCode == -1 && !string.IsNullOrEmpty(result.Output) ? $" - {result.Output}" : ""));
         }
     }
 }

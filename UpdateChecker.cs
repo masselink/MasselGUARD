@@ -111,10 +111,13 @@ namespace MasselGUARD
             var currentExe = Environment.ProcessPath
                 ?? AppContext.BaseDirectory;
             var currentDir = Path.GetDirectoryName(currentExe)!;
-            var tempZip    = Path.Combine(Path.GetTempPath(),
-                $"MasselGUARD_update_{release.TagName}.zip");
-            var tempDir    = Path.Combine(Path.GetTempPath(),
-                $"MasselGUARD_update_{release.TagName}");
+
+            // Issue #71: an elevated update must not work in %TEMP%, which the user can change without elevation: the
+            // extracted files and the batch would be swapped after the checksum test and then run as administrator (and as
+            // SYSTEM once the service starts). It works in a new folder only SYSTEM and Administrators can write.
+            var workDir    = PrepareWorkDir(Services.ServiceInstaller.IsElevated());
+            var tempZip    = Path.Combine(workDir, "update.zip");
+            var tempDir    = Path.Combine(workDir, "files");
 
             // The checksum published with the release (MasselGUARD-<arch>.zip.sha256). No checksum = no update:
             // the zip ends up running with administrator/SYSTEM rights, so an unverifiable download is refused.
@@ -166,9 +169,9 @@ namespace MasselGUARD
             var extractedRoot = Path.GetDirectoryName(newExe)!;
 
             // Schedule: cmd waits for current process to exit, copies files, relaunches
-            var batch = Path.Combine(Path.GetTempPath(), "wgclient_update.bat");
+            var batch = Path.Combine(workDir, "update.bat");
             await File.WriteAllTextAsync(batch,
-                BuildUpdateBatch(extractedRoot, currentDir, currentExe));
+                BuildUpdateBatch(extractedRoot, currentDir, currentExe, workDir));
 
             // Launch the batch detached, then exit
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
@@ -182,6 +185,26 @@ namespace MasselGUARD
             // Shutdown this instance - the batch will relaunch the new one.
             // GUI callers supply onShutdown to run the WPF dispatcher shutdown.
             onShutdown?.Invoke();
+        }
+
+        /// <summary>The folder an update downloads, extracts and runs its batch from. Elevated: a new folder with a random
+        /// name under <c>%ProgramData%\MasselGUARD\update</c> (SYSTEM + Administrators only, trusted owner; old ones are
+        /// removed). Not elevated: a random folder in %TEMP% (the update then runs with the user's own rights, so the user
+        /// changing it gains nothing).</summary>
+        internal static string PrepareWorkDir(bool elevated)
+        {
+            if (!elevated)
+            {
+                var dir = Path.Combine(Path.GetTempPath(), "MasselGUARD_update_" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(dir);
+                return dir;
+            }
+            var root = Services.SecureFolders.EnsureDataSub("update", out var err)
+                ?? throw new InvalidOperationException("No safe folder for the update (" + err + "); nothing was changed.");
+            foreach (var old in Directory.GetDirectories(root))
+                try { Directory.Delete(old, recursive: true); } catch { }
+            return Services.SecureFolders.EnsureDataSub(Path.Combine("update", Guid.NewGuid().ToString("N")), out err)
+                ?? throw new InvalidOperationException("No safe folder for the update (" + err + "); nothing was changed.");
         }
 
         /// <summary>An update replaces the exe: that needs administrator rights when the MasselGUARD service
@@ -469,6 +492,25 @@ namespace MasselGUARD
             }
             catch (Exception ex) { fails.Add("checksum threw: " + ex.Message); }
             finally { try { File.Delete(f); } catch { } }
+
+            // Issue #71: the update works in its own folder, never in a fixed-name file in %TEMP%.
+            var bat = BuildUpdateBatch(@"C:\W\files", @"C:\Program Files\MasselGUARD", @"C:\Program Files\MasselGUARD\MasselGUARD.exe", @"C:\W");
+            Check(!bat.Contains("%TEMP%", StringComparison.OrdinalIgnoreCase) && !bat.Contains("wgclient_update"), "update batch: no %TEMP% and no fixed batch name");
+            Check(bat.TrimEnd().EndsWith("rd /s /q \"C:\\W\"", StringComparison.Ordinal), "update batch: removes its own work folder as the last step");
+            try
+            {
+                var w1 = PrepareWorkDir(elevated: false);
+                var w2 = PrepareWorkDir(elevated: false);
+                Check(w1 != w2 && Directory.Exists(w1) && Directory.Exists(w2), "update folder: a new random folder each time");
+                try { Directory.Delete(w1, true); Directory.Delete(w2, true); } catch { }
+                if (Services.ServiceInstaller.IsElevated())
+                {
+                    var w3 = PrepareWorkDir(elevated: true);
+                    Check(w3.StartsWith(Services.SecureFolders.DataRoot, StringComparison.OrdinalIgnoreCase) && Directory.Exists(w3), "update folder: elevated = under %ProgramData%\\MasselGUARD\\update");
+                    try { Directory.Delete(w3, true); } catch { }
+                }
+            }
+            catch (Exception ex) { fails.Add("update folder threw: " + ex.Message); }
             return (pass, fails.Count, fails);
         }
 
@@ -488,7 +530,7 @@ namespace MasselGUARD
             return null;
         }
 
-        private static string BuildUpdateBatch(string sourceDir, string destDir, string exePath)
+        internal static string BuildUpdateBatch(string sourceDir, string destDir, string exePath, string workDir)
         {
             // Waits for the process to exit (~3s), copies all files, relaunches
             return $@"@echo off
@@ -502,7 +544,8 @@ if exist ""{sourceDir}\lang"" robocopy ""{sourceDir}\lang"" ""{destDir}\lang"" /
 del ""{destDir}\*.old-*"" >nul 2>&1
 sc start MasselGUARDsvc >nul 2>&1
 start """" ""{exePath}""
-del ""%~f0""
+rem the work folder holds this batch: removing it is the last thing it does
+(goto) 2>nul & rd /s /q ""{workDir}""
 ";
         }
     }

@@ -1233,6 +1233,7 @@ namespace MasselGUARD
             };
             ConfigSvc.Config.Tunnels.Add(stored);
             ConfigSvc.Save();
+            ApproveScripts(stored);
             LogSvc.Ok($"Tunnel added: {stored.Name}");
             _vm.RebuildTunnelList();
             RebuildTunnelGroups();
@@ -1436,11 +1437,24 @@ namespace MasselGUARD
             _vm.ResetCapEnforcement(stored.Name);
 
             ConfigSvc.Save();
+            ApproveScripts(stored);
             _vm.RebuildTunnelList();
             RebuildTunnelGroups();
             NotifyAllBadges();
             UpdateStatusBarCentre();
             LogSvc.Ok($"Tunnel updated: {stored.Name}");
+        }
+
+        /// <summary>Issue #70: saving a tunnel in the editor approves its scripts, as they are now, for running with
+        /// administrator rights (direct mode, CLI). Unelevated (service mode) scripts run with the user's rights and this
+        /// does nothing. A script changed later, or set by anything but the editor, is refused until the tunnel is saved again.</summary>
+        private void ApproveScripts(StoredTunnel stored)
+        {
+            var scripts = new[] { stored.PreConnectScript, stored.PostConnectScript, stored.PreDisconnectScript, stored.PostDisconnectScript };
+            if (scripts.All(string.IsNullOrWhiteSpace)) return;
+            var err = Services.ScriptApproval.Approve(scripts);
+            if (err != null) LogSvc.Warn($"Scripts of '{stored.Name}' could not be approved: {err}");
+            else if (Services.ServiceInstaller.IsElevated()) LogSvc.Info($"Scripts of '{stored.Name}' approved to run with administrator rights.");
         }
 
         // ── Snapshot handover (service mode): the window owns the config, the service may run the rules when it is closed ──
@@ -5337,9 +5351,13 @@ namespace MasselGUARD
         }
         public string? GetInstalledPath()
         {
-            // Primary: config.json InstalledPath (stored as directory)
+            // Issue #70: config.json can be changed without elevation, and an elevated process registers the autostart
+            // task and the service from this path. Elevated, only the HKLM value (admin-only) is trusted.
+            bool elevated = Services.ServiceInstaller.IsElevated();
+
+            // Primary (unelevated only): config.json InstalledPath (stored as directory)
             var dir = ConfigSvc.Config.InstalledPath;
-            if (!string.IsNullOrEmpty(dir))
+            if (!elevated && !string.IsNullOrEmpty(dir))
             {
                 var exe = System.IO.Path.Combine(dir, "MasselGUARD.exe");
                 if (System.IO.File.Exists(exe)) return dir;
@@ -5354,8 +5372,11 @@ namespace MasselGUARD
                     System.IO.File.Exists(System.IO.Path.Combine(regDir, "MasselGUARD.exe")))
                 {
                     // Sync back to config
-                    ConfigSvc.Config.InstalledPath = regDir;
-                    ConfigSvc.Save();
+                    if (!string.Equals(ConfigSvc.Config.InstalledPath, regDir, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ConfigSvc.Config.InstalledPath = regDir;
+                        ConfigSvc.Save();
+                    }
                     return regDir;
                 }
             }

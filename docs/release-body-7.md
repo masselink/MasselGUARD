@@ -31,7 +31,13 @@ When a tunnel with a host name endpoint stops answering, for example after movin
 - Starting MasselGUARD no longer lifts the kill switch of a tunnel that is still running.
 - The log no longer says the kill switch is on when Windows Firewall did not take it (firewall unavailable, block not kept, or a group policy in control). It shows a warning instead, also when the background service is used.
 
+**Security**
+- **Scripts run as administrator only when you approved them** (#70): saving a tunnel in the editor approves its scripts. A script changed outside the editor, or imported with a tunnel, is skipped until you save the tunnel again.
+- **Updates are unpacked in a protected folder**, no longer in `%TEMP%` (#71).
+- How to report a security problem privately: [SECURITY.md](SECURITY.md) (#69).
+
 ## Upgrading
+- **Using pre/post scripts without the background service?** Open each tunnel that has scripts and save it once, or its scripts are skipped. A script that finds its own folder through `%~dp0` should use `%MASSELGUARD_SCRIPT_DIR%`.
 - Download the zip for your PC (`x64` or `arm64`), or update from inside the app.
 - If you use the **background service**, it must be updated together with the app. An older service ignores the new setting.
 - **Check scripts that use `MasselGUARDcli connect`:** a tunnel with the kill switch now blocks other traffic until it is disconnected.
