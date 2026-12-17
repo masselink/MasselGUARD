@@ -124,12 +124,16 @@ namespace MasselGUARD.Services
                 return new List<RuleCheck> { new(false, $"The start or end time is not a valid time of day ({rule.StartTime} - {rule.EndTime})") };
             if (start == end) return new List<RuleCheck> { new(false, "The window has zero length (start equals end)") };
             bool allDays = rule.Days is not { Count: > 0 };
-            bool dayOk = allDays || rule.Days!.Contains((int)now.DayOfWeek);
+            var day = DnsPolicy.WindowDay(rule, now);   // after midnight in an overnight window: the day it started
+            bool dayOk = allDays || rule.Days!.Contains((int)day);
             var t = now.TimeOfDay;
             bool timeOk = start < end ? t >= start && t < end : t >= start || t < end;   // a window that passes midnight
+            string dayText = day == now.DayOfWeek
+                ? $"today is {now:dddd}"
+                : $"it is {now:dddd} before {rule.EndTime}, so this is the window that started {now.AddDays(-1):dddd}";
             return new List<RuleCheck>
             {
-                new(dayOk, allDays ? $"Day: the rule runs every day (today is {now:dddd})" : $"Day: today is {now:dddd}; the rule runs on {rule.ScheduleSummary}"),
+                new(dayOk, allDays ? $"Day: the rule runs every day (today is {now:dddd})" : $"Day: {dayText}; the rule runs on {rule.ScheduleSummary}"),
                 new(timeOk, $"Time: it is {now:HH:mm}; the rule runs from {rule.StartTime} to {rule.EndTime}"),
             };
         }
@@ -233,8 +237,11 @@ namespace MasselGUARD.Services
             if (DnsPolicy.IsWithinSchedule(rule, now))
                 return (true, $"now ({stamp}) is inside {rule.ScheduleSummary}");
 
-            if (rule.Days is { Count: > 0 } && !rule.Days.Contains((int)now.DayOfWeek))
-                return (false, $"today ({now:ddd}) is not one of the rule's days ({rule.ScheduleSummary})");
+            var day = DnsPolicy.WindowDay(rule, now);
+            if (rule.Days is { Count: > 0 } && !rule.Days.Contains((int)day))
+                return (false, day == now.DayOfWeek
+                    ? $"today ({now:ddd}) is not one of the rule's days ({rule.ScheduleSummary})"
+                    : $"this is the overnight window that started {now.AddDays(-1):ddd}, which is not one of the rule's days ({rule.ScheduleSummary})");
             return (false, $"now ({stamp}) is outside {rule.StartTime}-{rule.EndTime}");
         }
 
@@ -299,8 +306,17 @@ namespace MasselGUARD.Services
             Check("checks-schedule-ok", sOk.Count == 2 && sOk.All(c => c.Ok == true));
             var sSat = Test(rSched, cfg, NetworkSnapshot.Empty, saturday).Checks!;
             Check("checks-schedule-day", sSat[0].Ok == false && sSat[1].Ok == true);
-            var sNight = Test(new TunnelRule { Kind = "schedule", StartTime = "22:00", EndTime = "06:00", Tunnel = "T" }, cfg, NetworkSnapshot.Empty, new DateTime(2026, 9, 14, 1, 0, 0)).Checks!;
+            // Mon-Fri 22:00-06:00 (the default days): Tuesday 01:00 is Monday's window, Monday 01:00
+            // would be Sunday's, which is not a rule day (issue #81).
+            var rNight = new TunnelRule { Kind = "schedule", StartTime = "22:00", EndTime = "06:00", Tunnel = "T" };
+            var sNight = Test(rNight, cfg, NetworkSnapshot.Empty, new DateTime(2026, 9, 15, 1, 0, 0)).Checks!;
             Check("checks-schedule-midnight", sNight.All(c => c.Ok == true));
+            var sNightMon = Test(rNight, cfg, NetworkSnapshot.Empty, new DateTime(2026, 9, 14, 1, 0, 0));
+            Check("checks-schedule-midnight-prev-day", sNightMon.Checks![0].Ok == false && sNightMon.Checks[1].Ok == true
+                                                       && sNightMon.Checks[0].Text.Contains("started Sunday"));
+            Check("schedule-midnight-prev-day-not-met", !sNightMon.Met && sNightMon.Summary.Contains("started Sun"));
+            var sNightSat = Test(rNight, cfg, NetworkSnapshot.Empty, new DateTime(2026, 9, 19, 1, 0, 0));
+            Check("schedule-midnight-saturday-met", sNightSat.Met);
             var tr = Test(new TunnelRule { Kind = "trusted", TrustedWhen = "untrusted", Tunnel = "T" }, cfg, Snap(Wifi("Cafe", true)), monday).Checks!;
             Check("checks-trusted",    tr.Count == 2 && tr[1].Ok == true);
 

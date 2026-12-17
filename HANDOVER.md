@@ -44,6 +44,8 @@ From 5 on a release is a single number (5, 6, 7...). The release tag and the ver
 - **Split tunneling** (route/IP-based) exclude/include routing and its kill-switch interplay.
 - **ARM64** build not yet smoke-tested on real ARM64 hardware (DLLs are PE-verified `0xAA64`).
 
+- **Damaged config.json (7, issue #79), GUI not run yet:** put `{ broken` in `%APPDATA%\MasselGUARD\config.json` and start the app: a themed dialog must offer **Quit** / **Start with defaults** and name the `config.json.damaged-<time>` copy; Quit (and Esc) must leave config.json untouched, Start with defaults must write a fresh config.json. `MasselGUARDcli list` must stop with exit 1 and the same copy path. Built and selftested on Linux only (`ConfigService` suite).
+
 ### B. Licensing - open items
 `THIRD-PARTY-NOTICES.md` was updated with upstream license information checked on 2026-11-26 (summary in `docs/Reference.md` section 42). `LICENSE` (MIT) and the About-page credits are in place. Still open:
 - **Compiler runtime in `tunnel.dll`**: it is built with a C compiler (CGO, llvm-mingw). Not yet checked whether runtime code from it is included and needs its own notice.

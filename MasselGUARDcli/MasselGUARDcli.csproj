@@ -72,6 +72,7 @@
     <Compile Include="..\Services\ScriptService.cs" />
     <Compile Include="..\Services\TunnelService.cs" />
     <Compile Include="..\Services\TunnelExportService.cs" />
+    <Compile Include="..\Services\SvgPathReader.cs" />
     <Compile Include="..\Cli\CliOutput.cs" />
     <Compile Include="..\Cli\CliRunner.cs" />
     <Compile Include="..\Cli\WireGuardConf.cs" />

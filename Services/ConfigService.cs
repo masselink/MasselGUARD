@@ -61,14 +61,22 @@ namespace MasselGUARD.Services
                 ApplyPreset();   // a managed preset still forces its values on first run
                 return;
             }
+            LoadError = null; DamagedCopyPath = null; SaveBlocked = false;
             try
             {
-                Config = JsonSerializer.Deserialize<AppConfig>(
-                    File.ReadAllText(ConfigPath), JsonOpts) ?? new AppConfig();
+                Config = ParseConfig(File.ReadAllText(ConfigPath));
             }
-            catch
+            catch (Exception ex)
             {
-                Config = new AppConfig();
+                // Issue #79: never let a damaged file be replaced by defaults without the user
+                // knowing. Keep a copy, remember why, and refuse to save over it until the user
+                // has chosen (AcceptDefaults). The GUI asks at startup; the CLI stops.
+                LoadError       = ex.Message;
+                DamagedCopyPath = KeepDamagedCopy(ConfigPath);
+                SaveBlocked     = true;
+                Config          = new AppConfig();
+                ApplyPreset();
+                return;
             }
 
             // The shipped "grey" theme folder was renamed to "blueongrey" in 3.7 - keep
@@ -82,6 +90,80 @@ namespace MasselGUARD.Services
             DropCompanionTunnels();
             MigrateInlineConfigsToFiles();
             ApplyPreset();
+        }
+
+        /// <summary>Why config.json could not be read at the last <see cref="Load"/>, else null.
+        /// While set, <see cref="Config"/> holds defaults and <see cref="Save"/> does nothing.</summary>
+        public string? LoadError { get; private set; }
+        /// <summary>Where the unreadable config.json was copied (<c>config.json.damaged-&lt;time&gt;</c>), or null.</summary>
+        public string? DamagedCopyPath { get; private set; }
+        /// <summary>True while saving would overwrite a config.json that could not be read.</summary>
+        public bool SaveBlocked { get; private set; }
+
+        /// <summary>The user chose to start over: the damaged file stays in <see cref="DamagedCopyPath"/>
+        /// and the defaults are written to config.json.</summary>
+        public void AcceptDefaults()
+        {
+            SaveBlocked = false;
+            LoadError   = null;
+            Save();
+        }
+
+        /// <summary>Parses config.json text. Throws on invalid JSON; a "null" document or null
+        /// collections (e.g. <c>"Tunnels": null</c>) become empty ones so nothing later trips on them.</summary>
+        internal static AppConfig ParseConfig(string json)
+        {
+            var cfg = JsonSerializer.Deserialize<AppConfig>(json, JsonOpts)
+                      ?? throw new JsonException("config.json holds no settings (null)");
+            Normalize(cfg);
+            return cfg;
+        }
+
+        /// <summary>Replaces null collections (and null entries in them) with empty ones.</summary>
+        internal static void Normalize(AppConfig c)
+        {
+            c.Rules                 ??= new();
+            c.TrustedNetworks       ??= new();
+            c.Tunnels               ??= new();
+            c.TunnelGroups          ??= new();
+            c.DnsProfiles           ??= new();
+            c.ColumnLayouts         ??= new();
+            c.ThemeUpdatesAvailable ??= new();
+            c.Rules.RemoveAll(r => r == null);
+            c.Tunnels.RemoveAll(t => t == null);
+            c.TunnelGroups.RemoveAll(g => g == null);
+            c.DnsProfiles.RemoveAll(p => p == null);
+            c.TrustedNetworks.RemoveAll(n => n == null);
+        }
+
+        /// <summary>Copies an unreadable config file next to itself as
+        /// <c>config.json.damaged-yyyyMMdd-HHmmss</c>; reuses an identical earlier copy so that
+        /// every start does not add another one. Returns the copy's path, or null when it failed.</summary>
+        internal static string? KeepDamagedCopy(string path)
+        {
+            try
+            {
+                var dir  = Path.GetDirectoryName(path)!;
+                var name = Path.GetFileName(path);
+                var data = File.ReadAllBytes(path);
+                foreach (var old in Directory.GetFiles(dir, name + ".damaged-*"))
+                {
+                    try { if (File.ReadAllBytes(old).AsSpan().SequenceEqual(data)) return old; } catch { }
+                }
+                var copy = Path.Combine(dir, $"{name}.damaged-{DateTime.Now:yyyyMMdd-HHmmss}");
+                File.WriteAllBytes(copy, data);
+                return copy;
+            }
+            catch { return null; }
+        }
+
+        /// <summary>Writes <paramref name="text"/> to a temporary file next to <paramref name="path"/>
+        /// and then moves it over the target, so a crash or a full disk never leaves half a file.</summary>
+        internal static void WriteAtomic(string path, string text)
+        {
+            var tmp = path + ".tmp";
+            File.WriteAllText(tmp, text);
+            File.Move(tmp, path, overwrite: true);
         }
 
         /// <summary>Companion (WireGuard-for-Windows) mode has been removed - MasselGUARD only manages
@@ -176,11 +258,13 @@ namespace MasselGUARD.Services
             // even if something tried to change them (or config.json was hand-edited).
             if (_presetObj != null) PresetService.ApplyLocked(Config, _presetObj);
 
+            // config.json could not be read: do not overwrite it until the user chose (issue #79).
+            if (SaveBlocked) return;
+
             var dir = Path.GetDirectoryName(ConfigPath)!;
             Directory.CreateDirectory(dir);
             EnsureDirectoryAcl(dir);
-            File.WriteAllText(ConfigPath,
-                JsonSerializer.Serialize(Config, JsonOpts));
+            WriteAtomic(ConfigPath, JsonSerializer.Serialize(Config, JsonOpts));
             ConfigChanged?.Invoke();
         }
 
@@ -254,9 +338,60 @@ namespace MasselGUARD.Services
             try { fileVersion = obj["AppVersion"]?.GetValue<string>() ?? ""; } catch { }
 
             PresetService.ApplyAll(Config, obj);   // import applies all values; Locked is ignored
+            Normalize(Config);
 
             Save();
             return fileVersion;
+        }
+
+        // ── Self-test (run via `MasselGUARDcli selftest`) ─────────────────────
+
+        /// <summary>Issue #79 cases: parsing, null collections, the damaged-file copy and the
+        /// atomic write. Uses a private temp folder; never touches the real config.json.</summary>
+        public static (int passed, int failed, List<string> failures) RunSelfTest()
+        {
+            int pass = 0, fail = 0;
+            var failures = new List<string>();
+            void Check(string name, bool ok, string? detail = null)
+            { if (ok) pass++; else { fail++; failures.Add(detail == null ? name : $"{name}: {detail}"); } }
+
+            bool Throws(string json) { try { ParseConfig(json); return false; } catch (JsonException) { return true; } }
+
+            Check("parse-invalid-json-throws", Throws("{ \"Tunnels\": [ "));
+            Check("parse-null-document-throws", Throws("null"));
+            Check("parse-empty-throws",        Throws(""));
+            var nulls = ParseConfig("{ \"Tunnels\": null, \"Rules\": null, \"TrustedNetworks\": null, \"DnsProfiles\": null, \"TunnelGroups\": null, \"ColumnLayouts\": null, \"ThemeUpdatesAvailable\": null }");
+            Check("null-collections-become-empty",
+                  nulls.Tunnels != null && nulls.Rules != null && nulls.TrustedNetworks != null && nulls.DnsProfiles != null
+                  && nulls.TunnelGroups != null && nulls.ColumnLayouts != null && nulls.ThemeUpdatesAvailable != null);
+            Check("null-tunnels-count", nulls.Tunnels?.Count == 0);
+            var nullItems = ParseConfig("{ \"Tunnels\": [ null ], \"Rules\": [ null ], \"TrustedNetworks\": [ \"Home\", null ] }");
+            Check("null-entries-dropped", nullItems.Tunnels.Count == 0 && nullItems.Rules.Count == 0 && nullItems.TrustedNetworks.Count == 1);
+            Check("parse-keeps-values", ParseConfig("{ \"Language\": \"nl\" }").Language == "nl");
+
+            var dir = Path.Combine(Path.GetTempPath(), "MasselGUARD-selftest-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(dir);
+                var path = Path.Combine(dir, "config.json");
+
+                WriteAtomic(path, "{ \"a\": 1 }");
+                WriteAtomic(path, "{ \"a\": 2 }");
+                Check("atomic-write-replaces", File.ReadAllText(path) == "{ \"a\": 2 }");
+                Check("atomic-write-no-tmp-left", !File.Exists(path + ".tmp"));
+
+                File.WriteAllText(path, "{ broken");
+                var copy1 = KeepDamagedCopy(path);
+                Check("damaged-copy-made", copy1 != null && File.Exists(copy1) && File.ReadAllText(copy1) == "{ broken", copy1);
+                Check("damaged-original-untouched", File.ReadAllText(path) == "{ broken");
+                var copy2 = KeepDamagedCopy(path);
+                Check("damaged-copy-reused", copy2 == copy1, $"{copy1} / {copy2}");
+                Check("damaged-one-copy", Directory.GetFiles(dir, "config.json.damaged-*").Length == 1);
+            }
+            catch (Exception ex) { Check("temp-folder", false, ex.Message); }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+
+            return (pass, fail, failures);
         }
     }
 }

@@ -310,6 +310,29 @@ namespace MasselGUARD
             }
 
 
+            // ── 2b. config.json could not be read (issue #79) ───────────────
+            // Ask before anything saves defaults over it. Closing the dialog quits.
+            {
+                var check = new Services.ConfigService();
+                check.Load();
+                if (check.LoadError != null)
+                {
+                    string kept = check.DamagedCopyPath ?? Lang.T("ConfigDamagedNoCopy");
+                    bool reset = ShowThemedChoice(
+                        Lang.T("ConfigDamagedTitle"),
+                        Lang.T("ConfigDamagedMsg", check.LoadError, kept),
+                        Lang.T("ConfigDamagedReset"),
+                        Lang.T("ConfigDamagedQuit"));
+                    if (!reset) { Shutdown(); return; }
+                    try { check.AcceptDefaults(); }
+                    catch (Exception ex)
+                    {
+                        ShowThemedInfo(Lang.T("ConfigDamagedTitle"), ex.Message);
+                        Shutdown(); return;
+                    }
+                }
+            }
+
             // ── 3. Launch main window ────────────────────────────────────────
             _mainWindow = new MainWindow();
             _commandPipe = new Services.CommandPipe.Server(line =>
@@ -1333,7 +1356,16 @@ namespace MasselGUARD
         /// Must be called after ThemeManager has loaded a theme so resource colours are available.
         /// </summary>
         private static void ShowThemedInfo(string title, string message)
+            => ShowThemedChoice(title, message, Lang.T("BtnOk"), null);
+
+        /// <summary>
+        /// Themed dialog with one button (<paramref name="cancelText"/> null) or two. Returns true
+        /// only when the <paramref name="okText"/> button was clicked; closing it any other way
+        /// (Esc, the second button) returns false.
+        /// </summary>
+        private static bool ShowThemedChoice(string title, string message, string okText, string? cancelText)
         {
+            bool chosen = false;
             // Read colours from the already-loaded theme resources
             System.Windows.Media.Color Clr(string key, System.Windows.Media.Color fb)
             {
@@ -1389,7 +1421,7 @@ namespace MasselGUARD
             // OK button (themed Border + TextBlock - avoids default Button chrome)
             var okTb = new System.Windows.Controls.TextBlock
             {
-                Text                = Lang.T("BtnOk"),
+                Text                = okText,
                 FontFamily          = ff,
                 FontSize            = 11,
                 FontWeight          = FontWeights.SemiBold,
@@ -1416,7 +1448,44 @@ namespace MasselGUARD
                 Margin = new Thickness(20, 18, 20, 18),
             };
             body.Children.Add(msgBlock);
-            body.Children.Add(okBtn);
+            System.Windows.Controls.Border? cancelBtn = null;
+            if (cancelText == null)
+                body.Children.Add(okBtn);
+            else
+            {
+                cancelBtn = new System.Windows.Controls.Border
+                {
+                    Background      = Br(cardBg),
+                    BorderBrush     = Br(border),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius    = cr,
+                    Padding         = new Thickness(16, 6, 16, 6),
+                    Cursor          = System.Windows.Input.Cursors.Hand,
+                    Margin          = new Thickness(0, 0, 8, 0),
+                    Child           = new System.Windows.Controls.TextBlock
+                    {
+                        Text              = cancelText,
+                        FontFamily        = ff,
+                        FontSize          = 11,
+                        FontWeight        = FontWeights.SemiBold,
+                        Foreground        = Br(textC),
+                        VerticalAlignment = VerticalAlignment.Center,
+                    },
+                };
+                var cb = cancelBtn;
+                cb.MouseEnter += (_, _) => cb.Background = Br(hovC);
+                cb.MouseLeave += (_, _) => cb.Background = Br(cardBg);
+                okBtn.Padding = new Thickness(16, 6, 16, 6);
+                okBtn.HorizontalAlignment = HorizontalAlignment.Left;
+                var row = new System.Windows.Controls.StackPanel
+                {
+                    Orientation         = System.Windows.Controls.Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                };
+                row.Children.Add(cancelBtn);
+                row.Children.Add(okBtn);
+                body.Children.Add(row);
+            }
 
             var grid = new System.Windows.Controls.Grid();
             grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = System.Windows.GridLength.Auto });
@@ -1453,9 +1522,11 @@ namespace MasselGUARD
             {
                 if (ev.LeftButton == System.Windows.Input.MouseButtonState.Pressed) win!.DragMove();
             };
-            okBtn.MouseLeftButtonUp += (_, _) => win!.Close();
+            okBtn.MouseLeftButtonUp += (_, _) => { chosen = true; win!.Close(); };
+            if (cancelBtn != null) cancelBtn.MouseLeftButtonUp += (_, _) => win!.Close();
 
             win.ShowDialog();
+            return chosen;
         }
 
         private AlreadyRunningChoice ShowAlreadyRunning()

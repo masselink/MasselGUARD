@@ -203,13 +203,15 @@ namespace MasselGUARD.Cli
             // Strip BOM if present
             conf = conf.TrimStart('﻿');
 
-            var lines        = conf.Split('\n');
+            // WireGuard ignores everything after a '#' on any line (issue #80): a config may start
+            // with comment lines and a value may carry an inline "# comment".
+            var lines        = Array.ConvertAll(conf.Split('\n'), StripComment);
             var firstContent = Array.Find(lines, l => !string.IsNullOrWhiteSpace(l))?.Trim() ?? "";
 
             if (!firstContent.Equals("[Interface]", StringComparison.OrdinalIgnoreCase))
                 return new ValidationError(
                     $"Config must start with [Interface] - found: '{firstContent}'.",
-                    "Ensure there are no blank lines or BOM characters before the header.");
+                    "Only comment lines (starting with #) and blank lines may come before the header.");
 
             bool hasInterface  = false;
             bool hasPrivateKey = false;
@@ -231,7 +233,7 @@ namespace MasselGUARD.Cli
                     continue;
                 }
 
-                if (line.StartsWith('#') || !line.Contains('=')) continue;
+                if (!line.Contains('=')) continue;
 
                 var eq  = line.IndexOf('=');
                 var key = line[..eq].Trim();
@@ -255,7 +257,7 @@ namespace MasselGUARD.Cli
                     }
                     else if (key.Equals("DNS", StringComparison.OrdinalIgnoreCase))
                     {
-                        var err = ValidateIpList(key, val);
+                        var err = ValidateDnsList(key, val);
                         if (err != null) return err;
                     }
                     else if (key.Equals("MTU", StringComparison.OrdinalIgnoreCase))
@@ -376,16 +378,47 @@ namespace MasselGUARD.Cli
             return null;
         }
 
-        private static ValidationError? ValidateIpList(string fieldName, string value)
+        /// <summary>The line without its "# comment" (WireGuard drops everything after '#').</summary>
+        private static string StripComment(string line)
+        {
+            int hash = line.IndexOf('#');
+            return hash < 0 ? line : line[..hash];
+        }
+
+        /// <summary>
+        /// DNS takes IP addresses and, like wg-quick and WireGuard for Windows, host names, which
+        /// are used as DNS search domains (issue #80). A name must be a valid DNS name.
+        /// </summary>
+        private static ValidationError? ValidateDnsList(string fieldName, string value)
         {
             foreach (var part in value.Split(','))
             {
                 var addr = part.Trim();
                 if (string.IsNullOrEmpty(addr)) continue;
-                if (!System.Net.IPAddress.TryParse(addr, out _))
-                    return new ValidationError($"{fieldName}: '{addr}' is not a valid IP address.");
+                if (System.Net.IPAddress.TryParse(addr, out _)) continue;
+                if (IsDnsName(addr)) continue;
+                return new ValidationError(
+                    $"{fieldName}: '{addr}' is not a valid IP address or search domain.",
+                    "DNS takes server addresses (1.1.1.1) and search domains (corp.example).");
             }
             return null;
+        }
+
+        /// <summary>A host or domain name: labels of letters, digits, '-' and '_' (1-63 chars, no
+        /// '-' at either end), separated by dots, at most 253 chars; one trailing dot allowed.</summary>
+        internal static bool IsDnsName(string s)
+        {
+            if (s.EndsWith('.')) s = s[..^1];
+            if (s.Length == 0 || s.Length > 253) return false;
+            foreach (var label in s.Split('.'))
+            {
+                if (label.Length == 0 || label.Length > 63) return false;
+                if (label[0] == '-' || label[^1] == '-') return false;
+                foreach (var c in label)
+                    if (!(c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '-' or '_'))
+                        return false;
+            }
+            return true;
         }
 
         private static ValidationError? ValidateBase64Key(string fieldName, string value, int expectedBytes)
@@ -394,13 +427,18 @@ namespace MasselGUARD.Cli
                 return new ValidationError(
                     $"{fieldName} has {value.Length} characters - expected 44.",
                     "WireGuard keys are base64-encoded 32-byte values. Generate a key pair via Settings → Keypairs.");
-            try { Convert.FromBase64String(value); }
+            byte[] bytes;
+            try { bytes = Convert.FromBase64String(value); }
             catch
             {
                 return new ValidationError(
                     $"{fieldName} is not valid base64.",
                     "Generate a valid key pair via Settings → Keypairs.");
             }
+            if (bytes.Length != expectedBytes)
+                return new ValidationError(
+                    $"{fieldName} decodes to {bytes.Length} bytes - expected {expectedBytes}.",
+                    "WireGuard keys are base64-encoded 32-byte values (44 characters ending in '=').");
             return null;
         }
 
@@ -423,6 +461,71 @@ namespace MasselGUARD.Cli
                 return new ValidationError($"Endpoint '{value}' is missing the host part.");
 
             return null;
+        }
+
+        // ── Self-test (run via `MasselGUARDcli selftest`) ─────────────────────
+
+        /// <summary>Validation cases for issue #80 and the basics. Pure: no files, no network.</summary>
+        public static (int passed, int failed, List<string> failures) RunSelfTest()
+        {
+            int pass = 0, fail = 0;
+            var failures = new List<string>();
+
+            // 32 zero bytes / 31 zero bytes in base64 (44 chars each).
+            const string Key   = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+            const string Key31 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==";
+
+            string Conf(string iface = "", string peer = "", string head = "") =>
+                head +
+                "[Interface]\n" +
+                $"PrivateKey = {Key}\n" +
+                "Address = 10.0.0.2/32\n" + iface +
+                "\n[Peer]\n" +
+                $"PublicKey = {Key}\n" +
+                "Endpoint = vpn.example.com:51820\n" +
+                "AllowedIPs = 0.0.0.0/0, ::/0\n" + peer;
+
+            void Ok(string name, string conf)
+            {
+                var err = Validate(conf);
+                if (err == null) pass++;
+                else { fail++; failures.Add($"{name}: rejected ({err.Message})"); }
+            }
+            void Bad(string name, string conf, string want)
+            {
+                var err = Validate(conf);
+                if (err != null && err.Message.Contains(want, StringComparison.OrdinalIgnoreCase)) pass++;
+                else { fail++; failures.Add($"{name}: got '{err?.Message ?? "accepted"}', want an error with '{want}'"); }
+            }
+
+            Ok ("plain",                      Conf());
+            Ok ("crlf",                       Conf().Replace("\n", "\r\n"));
+            Ok ("dns-ip",                     Conf("DNS = 1.1.1.1, 2606:4700:4700::1111\n"));
+            Ok ("dns-search-domain",          Conf("DNS = 10.0.0.1, corp.lan\n"));
+            Ok ("dns-search-domain-dotted",   Conf("DNS = 10.0.0.1, corp.example.com.\n"));
+            Bad("dns-garbage",                Conf("DNS = 10.0.0.1, not a domain!\n"), "DNS");
+            Bad("dns-bad-label",              Conf("DNS = -corp.lan\n"), "DNS");
+            Ok ("inline-comment-address",     Conf().Replace("Address = 10.0.0.2/32", "Address = 10.0.0.2/32 # home"));
+            Ok ("inline-comment-allowedips",  Conf().Replace("AllowedIPs = 0.0.0.0/0, ::/0", "AllowedIPs = 0.0.0.0/0, ::/0#all"));
+            Ok ("inline-comment-endpoint",    Conf().Replace("Endpoint = vpn.example.com:51820", "Endpoint = vpn.example.com:51820   # nl-1"));
+            Ok ("leading-comment",            Conf(head: "# my provider\n# generated 2026-12-17\n\n"));
+            Ok ("leading-bom-comment",        "\uFEFF" + Conf(head: "# my provider\n"));
+            Ok ("masselguard-settings-lines", Conf(head: "# MasselGUARD-Group: Work\n"));
+            Ok ("comment-only-value",         Conf("MTU = # unset\n"));
+            Bad("starts-with-peer",           "# x\n[Peer]\nPublicKey = " + Key + "\n", "[Interface]");
+            Bad("commented-out-privatekey",   Conf().Replace($"PrivateKey = {Key}", $"# PrivateKey = {Key}"), "PrivateKey");
+            Bad("address-bad",                Conf().Replace("Address = 10.0.0.2/32", "Address = 10.0.0.2/33"), "Address");
+            Bad("key-31-bytes",               Conf().Replace($"PublicKey = {Key}", $"PublicKey = {Key31}"), "31 bytes");
+            Bad("key-short",                  Conf().Replace($"PublicKey = {Key}", "PublicKey = AAAA"), "expected 44");
+            Bad("psk-31-bytes",               Conf(peer: $"PresharedKey = {Key31}\n"), "PresharedKey");
+
+            void Name(string n, bool want)
+            { if (IsDnsName(n) == want) pass++; else { fail++; failures.Add($"IsDnsName('{n}'): got {!want}"); } }
+            Name("corp.lan", true); Name("a", true); Name("x_y.example", true); Name("example.com.", true);
+            Name("", false); Name(".", false); Name("a..b", false); Name("bad-.lan", false); Name("sp ace", false);
+            Name(new string('a', 64) + ".lan", false);
+
+            return (pass, fail, failures);
         }
 
         /// <summary>

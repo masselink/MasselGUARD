@@ -31,6 +31,12 @@ You can now choose whether a tunnel reaches its server over **IPv4 or IPv6**, ha
 - The install folder is taken from the registry when elevated, not from `config.json`.
 - A [security policy](../SECURITY.md) says how to report a vulnerability privately ([#69](https://github.com/masselink/MasselGUARD/issues/69)).
 
+### Fixes
+- **A damaged settings file is no longer replaced without asking** ([#79](https://github.com/masselink/MasselGUARD/issues/79)). When `config.json` cannot be read, MasselGUARD keeps a copy (`config.json.damaged-<date>`) and asks whether to quit or start with default settings; the command line stops with a message. Settings are now written to a temporary file first, so a crash or a full disk can no longer leave half a file, and `"Tunnels": null` no longer stops the app from starting.
+- **Overnight schedules use the right day after midnight** ([#81](https://github.com/masselink/MasselGUARD/issues/81)). A Monday to Friday 22:00-06:00 rule now also runs on Saturday until 06:00 (Friday's night) and no longer on Monday until 06:00 (there was no Sunday night). The rule test explains which day a night belongs to.
+- **More WireGuard configs are accepted** ([#80](https://github.com/masselink/MasselGUARD/issues/80)): comment lines before `[Interface]`, comments at the end of a line (`Address = 10.0.0.2/32 # home`), and search domains in `DNS` (`DNS = 10.0.0.1, corp.lan`). Keys that do not decode to 32 bytes are now refused with a clear message.
+- **A theme can no longer freeze the app** ([#78](https://github.com/masselink/MasselGUARD/issues/78)). A DNS badge path with a number after `Z` (for example `M0 0 Z 1`) made the app hang at every start; such a path is now refused and the default badge is used.
+
 ### Command line
 - `disconnect` and `disconnect-all` report an error (exit code 1) when a tunnel cannot be stopped.
 - `connect` with config overrides now keeps the tunnel's split tunneling.

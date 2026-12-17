@@ -39,7 +39,7 @@ namespace MasselGUARD.Services
     public sealed class RouteBasedBackend : ISplitTunnelBackend
     {
         private static readonly Regex AllowedIpsLine =
-            new(@"^\s*AllowedIPs\s*=\s*(.+?)\s*$",
+            new(@"^\s*AllowedIPs\s*=\s*([^#\r\n]*?)\s*(?:#.*)?$",   // an inline "# comment" is not part of the value (#80)
                 RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         public string ApplyToConfig(string plaintextConf, SplitConfig split)
@@ -128,6 +128,13 @@ namespace MasselGUARD.Services
             Check("backend-exclude-drops-10", !excAllowed.Contains("10.0.0.0/8") && excAllowed.Contains("11.0.0.0/8"),
                   excAllowed);
             Check("backend-exclude-keeps-v6", excAllowed.Contains("::/0"));
+
+            // an inline comment after AllowedIPs is not read as a range (issue #80)
+            var commented = conf.Replace("AllowedIPs = 0.0.0.0/0, ::/0\n", "AllowedIPs = 0.0.0.0/0, ::/0 # full tunnel\n");
+            Check("backend-inline-comment-base", AllowedOf(commented) == "0.0.0.0/0, ::/0", AllowedOf(commented));
+            var comOut = backend.ApplyToConfig(commented, excCfg);
+            Check("backend-inline-comment-exclude", AllowedOf(comOut).Contains("11.0.0.0/8") && AllowedOf(comOut).Contains("::/0"),
+                  AllowedOf(comOut));
 
             // bypass ranges: excludes only in exclude mode
             Check("backend-bypass-exclude", backend.KillSwitchBypassRanges(excCfg).Count == 1);

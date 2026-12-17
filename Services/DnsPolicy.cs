@@ -142,17 +142,33 @@ namespace MasselGUARD.Services
         /// </summary>
         public static bool IsWithinSchedule(TunnelRule r, DateTime now)
         {
-            if (r.Days != null && r.Days.Count > 0 &&
-                !r.Days.Contains((int)now.DayOfWeek))
-                return false;
-
             if (!TimeSpan.TryParse(r.StartTime, out var start)) return false;
             if (!TimeSpan.TryParse(r.EndTime,   out var end))   return false;
 
             var t = now.TimeOfDay;
             if (start == end) return false;               // zero-length window
-            if (start <  end) return t >= start && t < end;
-            return t >= start || t < end;                 // overnight window (e.g. 22:00–06:00)
+            bool inTime = start < end
+                ? t >= start && t < end
+                : t >= start || t < end;                  // overnight window (e.g. 22:00-06:00)
+            if (!inTime) return false;
+
+            return r.Days == null || r.Days.Count == 0 ||
+                   r.Days.Contains((int)WindowDay(r, now));
+        }
+
+        /// <summary>
+        /// The day whose window <paramref name="now"/> belongs to. For an overnight window
+        /// (start later than end) the hours after midnight, before the end time, belong to the
+        /// window that started the day before, so they are checked against that day (issue #81).
+        /// Otherwise it is <c>now.DayOfWeek</c>.
+        /// </summary>
+        public static DayOfWeek WindowDay(TunnelRule r, DateTime now)
+        {
+            if (TimeSpan.TryParse(r.StartTime, out var start) &&
+                TimeSpan.TryParse(r.EndTime,   out var end) &&
+                start > end && now.TimeOfDay < end)
+                return now.AddDays(-1).DayOfWeek;
+            return now.DayOfWeek;
         }
 
         // ── Self-test (design §13 step 2; run via `MasselGUARDcli selftest`) ──────
@@ -231,6 +247,29 @@ namespace MasselGUARD.Services
                 Days = new() { 1, 2, 3, 4, 5 }, StartTime = "09:00", EndTime = "17:00" });
             Check("schedule-in-window",  Evaluate(schedCfg, null, false, mondayNoon), DnsActionKind.Apply, "wrk");
             Check("schedule-out-of-day", Evaluate(schedCfg, null, false, saturday),   DnsActionKind.None, null);
+
+            // 6b. Overnight window Mon-Fri 22:00-06:00 (issue #81): the hours after midnight
+            //     belong to the previous day's window.
+            var nightCfg = Base();
+            nightCfg.Rules.Add(new TunnelRule { Kind = "schedule", DnsProfileId = "wrk",
+                Days = new() { 1, 2, 3, 4, 5 }, StartTime = "22:00", EndTime = "06:00" });
+            var friLate   = new DateTime(2026, 9, 18, 23, 0, 0);   // Friday 23:00
+            var satEarly  = new DateTime(2026, 9, 19,  3, 0, 0);   // Saturday 03:00 (Friday's window)
+            var satLate   = new DateTime(2026, 9, 19, 23, 0, 0);   // Saturday 23:00 (no Saturday window)
+            var monEarly  = new DateTime(2026, 9, 14,  3, 0, 0);   // Monday 03:00 (no Sunday window)
+            var tueEarly  = new DateTime(2026, 9, 15,  3, 0, 0);   // Tuesday 03:00 (Monday's window)
+            var tueSix    = new DateTime(2026, 9, 15,  6, 0, 0);   // Tuesday 06:00 (window ended)
+            Check("overnight-friday-evening",  Evaluate(nightCfg, null, false, friLate),  DnsActionKind.Apply, "wrk");
+            Check("overnight-saturday-early",  Evaluate(nightCfg, null, false, satEarly), DnsActionKind.Apply, "wrk");
+            Check("overnight-saturday-evening",Evaluate(nightCfg, null, false, satLate),  DnsActionKind.None, null);
+            Check("overnight-monday-early",    Evaluate(nightCfg, null, false, monEarly), DnsActionKind.None, null);
+            Check("overnight-tuesday-early",   Evaluate(nightCfg, null, false, tueEarly), DnsActionKind.Apply, "wrk");
+            Check("overnight-end-exclusive",   Evaluate(nightCfg, null, false, tueSix),   DnsActionKind.None, null);
+            // Every day (no Days) overnight still works across midnight.
+            var nightAll = Base();
+            nightAll.Rules.Add(new TunnelRule { Kind = "schedule", DnsProfileId = "wrk",
+                Days = new(), StartTime = "22:00", EndTime = "06:00" });
+            Check("overnight-all-days-early",  Evaluate(nightAll, null, false, monEarly), DnsActionKind.Apply, "wrk");
 
             // 7. Default profile + automatic + none + dangling id.
             var defCfg = Base(); defCfg.DefaultDnsProfileId = "cf";
