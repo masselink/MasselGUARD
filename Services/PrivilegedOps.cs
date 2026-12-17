@@ -25,7 +25,9 @@ namespace MasselGUARD.Services
     /// <summary>Firewall kill switch.</summary>
     public interface IKillSwitchOps
     {
-        void Enable(string tunnelName, string? endpointIp, IReadOnlyList<string>? bypassRanges = null);
+        /// <summary>Turns the kill switch on for a tunnel. Returns null when it is fully in place,
+        /// otherwise what is missing (English, for the log). The implementation logs it too.</summary>
+        string? Enable(string tunnelName, string? endpointIp, IReadOnlyList<string>? bypassRanges = null);
         void Disable(string tunnelName);
         void DisableAll();
         void CleanupStaleRules();
@@ -116,6 +118,7 @@ namespace MasselGUARD.Services
         public readonly List<string> Calls = new();
         public bool ConnectResult = true;
         public bool DnsResult = true;
+        public string? KillSwitchProblem;   // what Enable reports; null = in place
         private readonly HashSet<Guid> _overrides = new();
         private readonly HashSet<string> _running = new(StringComparer.OrdinalIgnoreCase);
 
@@ -144,8 +147,11 @@ namespace MasselGUARD.Services
             return true;
         }
 
-        public void Enable(string tunnelName, string? endpointIp, IReadOnlyList<string>? bypassRanges = null)
-            => Calls.Add($"ks.enable {tunnelName} {endpointIp ?? "-"} bypass={bypassRanges?.Count ?? 0}");
+        public string? Enable(string tunnelName, string? endpointIp, IReadOnlyList<string>? bypassRanges = null)
+        {
+            Calls.Add($"ks.enable {tunnelName} {endpointIp ?? "-"} bypass={bypassRanges?.Count ?? 0}");
+            return KillSwitchProblem;
+        }
         public void Disable(string tunnelName) => Calls.Add($"ks.disable {tunnelName}");
         public void DisableAll() => Calls.Add("ks.disableall");
         public void CleanupStaleRules() => Calls.Add("ks.cleanup");

@@ -32,6 +32,7 @@ namespace MasselGUARD.Services
                 if (ServiceInstaller.IsInstalled() && rpc.IsAvailable())
                 {
                     log.Debug("Back-end: MasselGUARD service");
+                    rpc.OnWarn = log.Warn;
                     return new PrivilegedBackend(true, rpc, rpc, rpc, rpc, rpc);
                 }
             }

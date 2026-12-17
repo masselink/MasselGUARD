@@ -13,6 +13,8 @@ namespace MasselGUARD.Services
         void Remove(string name);
         int GetDefaultOutbound(int profile);
         void SetDefaultOutbound(int profile, int action);
+        /// <summary>True when a group policy overrides the local firewall settings, so what we set has no effect.</summary>
+        bool GroupPolicyOverrides();
     }
 
     /// <summary>
@@ -98,20 +100,27 @@ namespace MasselGUARD.Services
 
         // ── Public API ────────────────────────────────────────────────────────
 
-        public void Enable(string tunnelName, string? endpointIp,   // one address, or several comma-separated
-                           IReadOnlyList<string>? bypassRanges = null)
+        /// <summary>Turns the kill switch on for a tunnel. Returns null when the block and every rule
+        /// are in place, otherwise what is missing; that is logged as a warning, never as "Enabled".</summary>
+        public string? Enable(string tunnelName, string? endpointIp,   // one address, or several comma-separated
+                              IReadOnlyList<string>? bypassRanges = null)
         {
+            string? problem;
             try
             {
                 lock (_lock)
                 {
                     var fw = Open();
-                    if (fw == null) return;
-                    ApplyGlobalBlock(fw);
-                    RemoveTunnelRules(fw, tunnelName);   // a reconnect may have another endpoint address
-                    AddTunnelRules(fw, tunnelName, endpointIp, bypassRanges);
+                    if (fw == null)
+                        problem = "Windows Firewall could not be opened";
+                    else
+                    {
+                        var notBlocked = ApplyGlobalBlock(fw);
+                        RemoveTunnelRules(fw, tunnelName);   // a reconnect may have another endpoint address
+                        AddTunnelRules(fw, tunnelName, endpointIp, bypassRanges);
+                        problem = BlockProblem(fw, notBlocked);
+                    }
                 }
-                _log.Ok($"[KillSwitch] Enabled - {tunnelName}");
             }
             catch (Exception ex)
             {
@@ -120,8 +129,30 @@ namespace MasselGUARD.Services
                 catch { }
                 _log.Warn($"[KillSwitch] Enable failed ({tunnelName}): {ex.Message.TrimEnd('.')}. " +
                           (blocking ? "Traffic may be blocked until you disconnect." : "Traffic is NOT protected."));
+                return ex.Message.TrimEnd('.');
             }
+
+            if (problem == null)
+                _log.Ok($"[KillSwitch] Enabled - {tunnelName}");
+            else
+                _log.Warn($"[KillSwitch] Not in place for {tunnelName}: {problem}. Traffic is NOT protected.");
+            return problem;
         }
+
+        /// <summary>Why the outbound block is not in force, or null when it is.</summary>
+        private static string? BlockProblem(IFirewall fw, List<int> notBlocked)
+        {
+            bool gpo;
+            try { gpo = fw.GroupPolicyOverrides(); } catch { gpo = false; }
+            if (gpo)
+                return "a group policy controls Windows Firewall, so the outbound block set here has no effect";
+            if (notBlocked.Count > 0)
+                return "Windows did not keep the outbound block on the " + string.Join(", ", notBlocked.Select(ProfileName)) +
+                       " profile" + (notBlocked.Count > 1 ? "s" : "");
+            return null;
+        }
+
+        private static string ProfileName(int profile) => profile switch { 1 => "domain", 2 => "private", 4 => "public", _ => profile.ToString() };
 
         public void Disable(string tunnelName)
         {
@@ -185,12 +216,27 @@ namespace MasselGUARD.Services
                         .Select(p => n[p.Length..]))
                     .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
-        private void ApplyGlobalBlock(IFirewall fw)
+        /// <summary>Blocks outbound traffic on every profile. Returns the profiles whose outbound
+        /// default does not read back as Block afterwards (empty = the block is in place).</summary>
+        private List<int> ApplyGlobalBlock(IFirewall fw)
         {
             // Already in place (this process or another one): what it replaced is already recorded.
             // Reading the policy now would only record our own "Block".
-            if (OurRules(fw).Contains(Loopback, StringComparer.OrdinalIgnoreCase)) return;
+            if (!OurRules(fw).Contains(Loopback, StringComparer.OrdinalIgnoreCase))
+                SetGlobalBlock(fw);
 
+            var notBlocked = new List<int>();
+            foreach (var profile in Profiles)
+            {
+                bool blocked;
+                try { blocked = fw.GetDefaultOutbound(profile) == Block; } catch { blocked = false; }
+                if (!blocked) notBlocked.Add(profile);
+            }
+            return notBlocked;
+        }
+
+        private void SetGlobalBlock(IFirewall fw)
+        {
             var saved = new int[Profiles.Length];
             for (int i = 0; i < Profiles.Length; i++)
                 try { saved[i] = fw.GetDefaultOutbound(Profiles[i]); } catch { saved[i] = Allow; }
@@ -346,6 +392,9 @@ namespace MasselGUARD.Services
             public int GetDefaultOutbound(int profile) => (int)_policy.DefaultOutboundAction[profile];
 
             public void SetDefaultOutbound(int profile, int action) => _policy.DefaultOutboundAction[profile] = action;
+
+            // NET_FW_MODIFY_STATE_GP_OVERRIDE = 1: group policy settings override the local ones.
+            public bool GroupPolicyOverrides() => (int)_policy.LocalPolicyModifyState == 1;
         }
 
         // ── Self-test ─────────────────────────────────────────────────────────
@@ -364,7 +413,9 @@ namespace MasselGUARD.Services
             }
             public void Remove(string name) { int i = Rules.FindIndex(r => r.name == name); if (i >= 0) Rules.RemoveAt(i); }
             public int GetDefaultOutbound(int profile) => Outbound[profile];
-            public void SetDefaultOutbound(int profile, int action) => Outbound[profile] = action;
+            public bool IgnoreOutbound, GroupPolicy;
+            public void SetDefaultOutbound(int profile, int action) { if (!IgnoreOutbound) Outbound[profile] = action; }
+            public bool GroupPolicyOverrides() => GroupPolicy;
             public bool Blocked => Outbound.Values.All(v => v == Block);
             public bool Open => Outbound.Values.All(v => v == Allow);
         }
@@ -378,7 +429,7 @@ namespace MasselGUARD.Services
             // Every call below is "another process": a new object that knows nothing but the firewall.
             KillSwitchService New() => new(new LogService(), fw, running.Contains);
 
-            New().Enable("a", "203.0.113.5", new[] { "10.0.0.0/8" });
+            Check(New().Enable("a", "203.0.113.5", new[] { "10.0.0.0/8" }) == null, "enable: reports the kill switch in place");
             Check(fw.Blocked && fw.Rules.Count == 4, "enable: blocks outbound, adds loopback, adapter, endpoint and split rules");
             New().Enable("a_1", "203.0.113.6");
             New().Disable("a");
@@ -431,7 +482,23 @@ namespace MasselGUARD.Services
             New().Enable("a", null);
             New().Disable("a");
             Check(fw.Open && fw.Rules.Count == 0, "adapter rule refused without endpoint: disconnect lifts the block");
+            Check(New().Enable("a", "203.0.113.5") is { } refused && refused.Contains("rejected"), "adapter rule refused: Enable reports it");
+            New().Disable("a");
             fw.RejectInterface = false;
+
+            // The block itself must read back, or Enable says so instead of "Enabled".
+            fw.IgnoreOutbound = true;
+            var notKept = New().Enable("a", "203.0.113.5");
+            Check(notKept != null && notKept.Contains("domain, private, public profiles"), "outbound block not kept: reported per profile");
+            fw.IgnoreOutbound = false;
+            New().Disable("a");
+            Check(fw.Open && fw.Rules.Count == 0, "outbound block not kept: disconnect cleans up");
+            fw.GroupPolicy = true;
+            Check(New().Enable("a", null) is { } gp && gp.Contains("group policy"), "group policy override: reported");
+            fw.GroupPolicy = false;
+            Check(New().Enable("b", null) == null, "second tunnel with the block already in place: reported in place");
+            New().DisableAll();
+            Check(fw.Open && fw.Rules.Count == 0, "group policy case: disable all cleans up");
 
             // The values themselves against the real Windows Firewall. The rule object is only
             // filled in, never added: no administrator rights and nothing changes.

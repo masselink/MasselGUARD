@@ -278,8 +278,11 @@ Enable(tunnelName, endpointIp, bypassRanges)
   ├─ Remove this tunnel's existing rules (a reconnect may have another endpoint address)
   ├─ Add MasselGUARD_KS_Allow_WG_<name>        outbound on the tunnel adapter (name with spaces as "_")
   ├─ Add MasselGUARD_KS_Allow_EP_<name>        UDP to the server's endpoint address(es), one per peer (section 46)
-  └─ Add MasselGUARD_KS_Allow_Split_<name>_<i> for split-tunnel bypass ranges (section 43)
+  ├─ Add MasselGUARD_KS_Allow_Split_<name>_<i> for split-tunnel bypass ranges (section 43)
+  └─ Read each profile's outbound action back and ask whether a group policy overrides the local firewall
 ```
+
+`Enable` returns null when everything is in place, otherwise what is missing, and logs that as a **warning** (`[KillSwitch] Not in place for <name>: ...`) instead of `Enabled`: the firewall could not be opened, a rule was refused, Windows did not keep the outbound block on a profile, or a group policy controls the firewall (`LocalPolicyModifyState` = GP override). Through the service, `ks.enable` returns that text as the error, and `RpcOps.Enable` logs it in the window's log (`RpcOps.OnWarn`), as it does when the service refuses the request or does not answer.
 
 ### Disable flow
 

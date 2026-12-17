@@ -1,7 +1,7 @@
 # MasselGUARD - Session Handover
 
 **Project:** MasselGUARD - WireGuard + DNS automation manager for Windows (.NET 10; WinExe GUI `MasselGUARD.exe` + console `MasselGUARDcli.exe`).
-**Current:** **7 - Dual-stack Dolphin** (endpoint IP version, kill switch with a host name endpoint; explanation in [`docs/EndpointIpVersion.md`](docs/EndpointIpVersion.md), release text in [`docs/release-body-7.md`](docs/release-body-7.md)) is being prepared on `dev` and is not released yet. The version in code is `7`; the release tag will be `7.0`. **6 - Mending Meerkat** is merged to `main` (check on GitHub whether its release is published).
+**Current:** **7 - Dual-stack Dolphin** (endpoint IP version, kill switch with a host name endpoint; explanation in [`docs/EndpointIpVersion.md`](docs/EndpointIpVersion.md), release text in [`docs/release-body-7.md`](docs/release-body-7.md)) is being prepared on `dev` and is not released yet. The version in code is `7`; the release tag will be `7.0`. **6 - Mending Meerkat** is released (tag `6.0`, 2026-11-26).
 **Where to start:** [`docs/Handoff-next-version.md`](docs/Handoff-next-version.md) (state of 5.0, what is left before a release, rules and traps), [`docs/ServiceBackend-Design.md`](docs/ServiceBackend-Design.md), [`docs/ServiceBackend-Security.md`](docs/ServiceBackend-Security.md). Architecture: [`CLAUDE.md`](CLAUDE.md). User-facing history: [`docs/WHATSNEW.md`](docs/WHATSNEW.md).
 > **Standing rules (carry every cycle):**
 > 1. **`Models/*.cs` stay WPF-free** - shared with the CLI.
@@ -37,6 +37,7 @@ From 5 on a release is a single number (5, 6, 7...). The release tag and the ver
 - **Endpoint IP version (7):** **Prefer IPv6** and **IPv6 only** against a dual-stack server, globally and per tunnel, with and without the background service; **IPv6 only** without IPv6 must refuse with the message in the Normal log.
 - **Kill switch tunnel traffic (7), real firewall:** with the tunnel up and the kill switch on, ping through it must keep answering, and an enabled `MasselGUARD_KS_Allow_WG_<name>` rule must exist (it was never created before 7).
 - **Kill switch across processes (7), real firewall:** `connect` in the CLI then `disconnect`; start the app while a CLI-connected tunnel is up (the rules stay); disconnect it from the app; `disconnect-all` after a reboot. Check that the previous outbound policy comes back each time.
+- **Kill switch reporting (7, issue #73):** a normal connect with the kill switch logs `[KillSwitch] Enabled`; with Windows Firewall stopped (`net stop mpssvc` is refused on most PCs, so test with a group policy that sets the outbound action, or a VM) the log must show `[KillSwitch] Not in place for ...` instead. With the background service, the same warning must appear in the app's own log.
 - **Kill switch with a host name endpoint (7):** traffic passes; also drop and reconnect while outbound traffic is blocked, to confirm the name lookup still works then.
 - **Issue #50 - WireGuard-native stats + last handshake** read from the UAPI management pipe (`TunnelDll.GetWireGuardStats`, NetworkInterface fallback). Built and wired in 4.0.0; confirm on a connected tunnel that the status-dot tooltip shows a "Last handshake" line (no line = it fell back, still shows bytes).
 - **Split tunneling** (route/IP-based) exclude/include routing and its kill-switch interplay.

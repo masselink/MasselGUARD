@@ -23,6 +23,7 @@ You can now choose whether a tunnel reaches its server over **IPv4 or IPv6**, ha
 - **The command line uses it too** - `MasselGUARDcli connect` (also `--all` and `rawconnect`) now turns the kill switch on when the tunnel or the global mode asks for it. Before, it never did. **Check your scripts**: such a tunnel now blocks other traffic until you disconnect it.
 - **It can be removed from anywhere** - the app, the service and the command line can each turn off a kill switch another one turned on. `disconnect` and `disconnect-all` also clear one that outlived its tunnel.
 - **Starting MasselGUARD no longer lifts the kill switch of a tunnel that is still running.**
+- **No more "Enabled" when it is not.** If Windows Firewall cannot be opened, does not keep the outbound block, or is controlled by a group policy, the log shows a warning saying the kill switch is not in place. With the background service, a kill switch the service could not turn on now shows in the app's log too.
 
 ### Command line
 - `disconnect` and `disconnect-all` report an error (exit code 1) when a tunnel cannot be stopped.

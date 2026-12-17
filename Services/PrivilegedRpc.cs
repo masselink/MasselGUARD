@@ -330,8 +330,10 @@ namespace MasselGUARD.Services
 
                 case "ks.enable":
                     if ((err = RpcValidator.Name(r.Name) ?? RpcValidator.Endpoint(r.Endpoint) ?? RpcValidator.Bypass(r.Bypass)) != null) return RpcResponse.Fail(err);
-                    _ks.Enable(r.Name!, string.IsNullOrEmpty(r.Endpoint) ? null : r.Endpoint, r.Bypass);
-                    return new RpcResponse { Ok = true };
+                    {
+                        var problem = _ks.Enable(r.Name!, string.IsNullOrEmpty(r.Endpoint) ? null : r.Endpoint, r.Bypass);
+                        return problem == null ? new RpcResponse { Ok = true } : RpcResponse.Fail(problem);
+                    }
                 case "ks.disable":
                     if ((err = RpcValidator.Name(r.Name)) != null) return RpcResponse.Fail(err);
                     _ks.Disable(r.Name!);
@@ -663,8 +665,19 @@ namespace MasselGUARD.Services
         public TunnelDll.TunnelStats GetTrafficStats(string tunnelName) => _local.GetTrafficStats(tunnelName);
 
         // kill switch
-        public void Enable(string tunnelName, string? endpointIp, IReadOnlyList<string>? bypassRanges = null)
-            => Fire(new RpcRequest { Op = "ks.enable", Name = tunnelName, Endpoint = endpointIp, Bypass = bypassRanges?.ToList() });
+        /// <summary>Receives problems the window must not miss (a kill switch the service could not
+        /// turn on). Set by <see cref="PrivilegedBackend.Select"/> to the window's log.</summary>
+        public Action<string>? OnWarn { get; set; }
+
+        public string? Enable(string tunnelName, string? endpointIp, IReadOnlyList<string>? bypassRanges = null)
+        {
+            var resp = Call(new RpcRequest { Op = "ks.enable", Name = tunnelName, Endpoint = endpointIp, Bypass = bypassRanges?.ToList() });
+            if (resp is { Ok: true }) return null;
+            var problem = resp == null ? $"no answer from the service ({LastError})"
+                        : string.IsNullOrEmpty(resp.Error) ? "refused by the service" : resp.Error;
+            OnWarn?.Invoke($"[KillSwitch] Not in place for {tunnelName}: {problem}. Traffic may not be protected; the service log has details.");
+            return problem;
+        }
         public void Disable(string tunnelName) => Fire(new RpcRequest { Op = "ks.disable", Name = tunnelName });
         public void DisableAll() => Fire(new RpcRequest { Op = "ks.disableall" });
         public void CleanupStaleRules() => Fire(new RpcRequest { Op = "ks.cleanup" });
@@ -779,6 +792,9 @@ namespace MasselGUARD.Services
             Check(!disp.Handle(new RpcRequest { Op = "dns.has", Guid = gid }).Flag, "dispatch: dns restore");
             disp.Handle(new RpcRequest { Op = "ks.enable", Name = "t1", Endpoint = "203.0.113.5", Bypass = new List<string> { "10.0.0.0/8" } });
             Check(fake.Calls.Contains("ks.enable t1 203.0.113.5 bypass=1"), "dispatch: ks enable args");
+            fake.KillSwitchProblem = "not blocked";
+            Check(disp.Handle(new RpcRequest { Op = "ks.enable", Name = "t1", Endpoint = "203.0.113.5" }) is { Ok: false, Error: "not blocked" }, "dispatch: ks problem returned to the caller");
+            fake.KillSwitchProblem = null;
 
             // DNS hold ops
             {
@@ -979,8 +995,14 @@ namespace MasselGUARD.Services
                     Check(ops.ApplyProfile(pg, good, "both") && ops.HasOverride(pg) && ops.OverrideCount == 1, "pipe: dns apply/has/count");
                     ops.Restore(pg);
                     Check(!ops.HasOverride(pg), "pipe: dns restore");
-                    ops.Enable("pipe1", "203.0.113.5", new[] { "10.0.0.0/8" });
+                    var warned = new List<string>();
+                    ops.OnWarn = warned.Add;
+                    Check(ops.Enable("pipe1", "203.0.113.5", new[] { "10.0.0.0/8" }) == null && warned.Count == 0, "pipe: ks enable in place, nothing logged");
                     Check(f2.Calls.Contains("ks.enable pipe1 203.0.113.5 bypass=1"), "pipe: ks enable");
+                    Check(ops.Enable("pipe1", "203.0.113.5:51820") != null && warned.Count == 1, "pipe: refused ks enable is reported and logged");
+                    f2.KillSwitchProblem = "outbound traffic is not blocked";
+                    Check(ops.Enable("pipe1", "203.0.113.5") == "outbound traffic is not blocked" && warned.Count == 2, "pipe: ks problem in the service reaches the window");
+                    f2.KillSwitchProblem = null;
 
                     // oversized request is refused without crashing the server
                     using (var c = new NamedPipeClientStream(".", pipe, PipeDirection.InOut))

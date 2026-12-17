@@ -29,6 +29,7 @@ When a tunnel with a host name endpoint stops answering, for example after movin
 - An endpoint given as a **host name** now gets its firewall rule. The name is looked up when you connect, and the tunnel uses the same address the rule allows.
 - **`MasselGUARDcli connect` now turns the kill switch on** (it never did before), and `disconnect` turns it off.
 - Starting MasselGUARD no longer lifts the kill switch of a tunnel that is still running.
+- The log no longer says the kill switch is on when Windows Firewall did not take it (firewall unavailable, block not kept, or a group policy in control). It shows a warning instead, also when the background service is used.
 
 ## Upgrading
 - Download the zip for your PC (`x64` or `arm64`), or update from inside the app.
