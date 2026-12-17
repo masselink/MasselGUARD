@@ -54,7 +54,7 @@ namespace MasselGUARD.Services
             bool elevated = IsElevated();
             if (elevated && !IsApproved(script.Hash))
                 return new(-1, $"Script not run: it was not approved for running with administrator rights, or it changed since it was approved. " +
-                               $"Open tunnel '{tunnelName}' in the editor and save it to approve its scripts.");
+                               $"Open tunnel '{tunnelName}' in the editor, save it and approve its scripts when asked.");
 
             // Where the copy that runs goes: elevated = a fresh folder only SYSTEM/Administrators can write (no swap between
             // write and run); unelevated = %TEMP%, which only this user (who already has these rights) can change.
@@ -76,22 +76,24 @@ namespace MasselGUARD.Services
                 // Write without BOM - cmd.exe interprets BOM as literal characters
                 File.WriteAllText(path, script.Content, NoBomUtf8);
 
+                // Full system paths: a bare "cmd.exe" is looked up in the app folder and the current folder first.
                 var psi = script.Ext == ".ps1"
-                    ? new ProcessStartInfo("powershell.exe",
+                    ? new ProcessStartInfo(PowerShellPath,
                         $"-ExecutionPolicy Bypass -NonInteractive -File \"{path}\"")
-                    : new ProcessStartInfo("cmd.exe", $"/c \"{path}\"");
+                    : new ProcessStartInfo(CmdPath, $"/c \"{path}\"");
 
                 psi.UseShellExecute        = false;
                 psi.RedirectStandardOutput = true;
                 psi.RedirectStandardError  = true;
                 psi.CreateNoWindow         = true;
-                // The script runs from a copy, so %~dp0 / $PSScriptRoot point at the copy. A script given by path starts in
-                // its own folder and can find it in MASSELGUARD_SCRIPT_DIR.
+                // The script runs from a copy, so %~dp0 / $PSScriptRoot point at the copy. A script given by path can find
+                // its own folder in MASSELGUARD_SCRIPT_DIR. Unelevated it also starts there. Elevated it starts in the
+                // protected copy folder: cmd runs a command from the current folder before the system folders, so a
+                // program planted next to an approved script (a folder its user can change) would run as administrator.
                 if (script.SourceDir != null && Directory.Exists(script.SourceDir))
-                {
-                    psi.WorkingDirectory = script.SourceDir;
                     psi.Environment["MASSELGUARD_SCRIPT_DIR"] = script.SourceDir;
-                }
+                psi.WorkingDirectory = WorkingDirectoryFor(elevated, script.SourceDir, workDir);
+                if (elevated) psi.Environment["NoDefaultCurrentDirectoryInExePath"] = "1";
                 psi.Environment["MASSELGUARD_TUNNEL"] = tunnelName;
                 psi.Environment["MASSELGUARD_HOOK"]   = hookName;
 
@@ -109,6 +111,15 @@ namespace MasselGUARD.Services
 
         /// <summary>Starts the process and reads stdout and stderr at the same time (reading one to the end first can block
         /// for ever once the other fills its pipe), with a time limit after which the whole process tree is stopped.</summary>
+        internal static string CmdPath => Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        internal static string PowerShellPath =>
+            Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+
+        /// <summary>Where a script starts: elevated always in its own protected copy folder; unelevated in the folder of
+        /// a script given by path (when it exists), else the copy folder.</summary>
+        internal static string WorkingDirectoryFor(bool elevated, string? sourceDir, string workDir) =>
+            !elevated && sourceDir != null && Directory.Exists(sourceDir) ? sourceDir : workDir;
+
         internal static ScriptResult RunProcess(ProcessStartInfo psi, TimeSpan timeout)
         {
             using var proc = Process.Start(psi)!;
@@ -221,6 +232,54 @@ namespace MasselGUARD.Services
 
         /// <summary>Approves the scripts as they are now (the tunnel editor calls this after an elevated save). Returns null on
         /// success, else why not. Unelevated it does nothing and returns null: scripts then run with the user's own rights.</summary>
+        /// <summary>One script hook of a saved tunnel that is not approved yet (see <see cref="Plan"/>).</summary>
+        public record Pending(string Hook, string Value, Script Script, bool Ask);
+
+        public static readonly string[] Hooks = { "pre-connect", "post-connect", "pre-disconnect", "post-disconnect" };
+
+        /// <summary>Which scripts of a saved tunnel to approve (issue #70 follow-up). <paramref name="before"/> holds the
+        /// four hook values as they were before the edit (null for a new tunnel), <paramref name="after"/> as saved.
+        /// A hook the user changed in this edit is approved as saved (Ask = false). A hook that was already there and is
+        /// not approved (written into config.json by something else, imported, or a script file changed since) is never
+        /// approved by a save alone: Ask = true, the editor shows it and asks. Empty, unreadable and approved hooks are left out.
+        /// The script is read once here; approve <see cref="Script.Hash"/> so what was shown is what gets approved.</summary>
+        public static List<Pending> Plan(IReadOnlyList<string?>? before, IReadOnlyList<string?> after, Func<string, bool> isApproved)
+        {
+            var list = new List<Pending>();
+            for (int i = 0; i < after.Count; i++)
+            {
+                var value = after[i];
+                if (string.IsNullOrWhiteSpace(value)) continue;
+                var s = Resolve(value);
+                if (s.Error != null || isApproved(s.Hash)) continue;
+                string? old = before != null && i < before.Count ? before[i] : null;
+                bool changed = before == null || !string.Equals((old ?? "").Trim(), value.Trim(), StringComparison.Ordinal);
+                list.Add(new Pending(i < Hooks.Length ? Hooks[i] : "script", value, s, Ask: !changed));
+            }
+            return list;
+        }
+
+        /// <summary>The start of a script for the approval question: the file name for a script given by path, then
+        /// up to <paramref name="maxLines"/> lines, each cut at 90 characters.</summary>
+        public static string Preview(string value, Script s, int maxLines = 12)
+        {
+            var sb = new StringBuilder();
+            if (!value.StartsWith(ScriptService.EmbedPrefix, StringComparison.OrdinalIgnoreCase))
+                sb.Append(value.Trim().Trim('"')).Append('\n');
+            var lines = s.Content.Replace("\r\n", "\n").Split('\n');
+            foreach (var l in lines.Take(maxLines))
+                sb.Append(l.Length > 90 ? l[..90] + "..." : l).Append('\n');
+            if (lines.Length > maxLines) sb.Append($"... (+{lines.Length - maxLines})\n");
+            return sb.ToString().TrimEnd();
+        }
+
+        public static bool IsApprovedValue(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return true;
+            var s = Resolve(value);
+            return s.Error != null || IsApproved(s.Hash);
+        }
+
         public static string? Approve(IEnumerable<string?> scriptValues)
         {
             var hashes = new List<string>();
@@ -230,6 +289,13 @@ namespace MasselGUARD.Services
                 var s = Resolve(v);
                 if (s.Error == null) hashes.Add(s.Hash);
             }
+            return ApproveHashes(hashes);
+        }
+
+        /// <summary>Adds these script hashes to the approved list (elevated only; unelevated does nothing).</summary>
+        public static string? ApproveHashes(IEnumerable<string> scriptHashes)
+        {
+            var hashes = scriptHashes.Where(h => h.Length == 64 && h.All(Uri.IsHexDigit)).Select(h => h.ToLowerInvariant()).ToList();
             if (hashes.Count == 0 || !ServiceInstaller.IsElevated()) return null;
             try
             {
@@ -287,6 +353,33 @@ namespace MasselGUARD.Services
             Check(ParseStore(many).Count == MaxEntries && !ParseStore(many).Contains(0.ToString("x64")), "store: capped, oldest dropped");
 
             // Run: an elevated process refuses an unapproved script before writing or starting anything.
+            // Approval plan: only a hook changed in this edit is approved by the save; an old unapproved one is asked about.
+            string E(string t) => ScriptService.EmbedPrefix + t;
+            var before = new string?[] { E("echo old"), E("echo planted"), null, "" };
+            var after  = new string?[] { E("echo new"), E("echo planted"), E("echo added"), "  " };
+            var plan = Plan(before, after, _ => false);
+            Check(plan.Count == 3, "plan: empty hooks are left out");
+            Check(plan.Any(p => p.Hook == "pre-connect" && !p.Ask), "plan: a script changed in the edit is approved");
+            Check(plan.Any(p => p.Hook == "post-connect" && p.Ask), "plan: an unchanged, unapproved script is asked about, not approved");
+            Check(plan.Any(p => p.Hook == "pre-disconnect" && !p.Ask), "plan: a script added in the edit is approved");
+            Check(Plan(before, after, _ => true).Count == 0, "plan: approved scripts need nothing");
+            Check(Plan(null, after, _ => false).All(p => !p.Ask), "plan: a new tunnel's scripts are its user's own");
+            Check(Plan(new string?[] { "  " + E("echo x") }, new string?[] { E("echo x") + " " }, _ => false).Single().Ask,
+                  "plan: surrounding spaces are not a change");
+            Check(Plan(new string?[] { @"C:\x\a.exe" }, new string?[] { @"C:\x\a.exe" }, _ => false).Count == 0, "plan: a refused script is left out");
+            var pv = Preview(E("line1\r\nline2"), Resolve(E("line1\r\nline2")));
+            Check(pv == "line1\nline2", "preview: embedded lines");
+            var longScript = E(string.Join("\n", Enumerable.Range(1, 20).Select(i => "echo " + i)) + "\n" + new string('x', 200));
+            var pl = Preview(longScript, Resolve(longScript), 12);
+            Check(pl.Split('\n').Length == 13 && pl.EndsWith("(+9)"), "preview: cut after 12 lines");
+
+            // Where an elevated script starts (finding 2 of the review): never in a folder its user can change.
+            Check(ScriptService.WorkingDirectoryFor(true, Path.GetTempPath(), "W") == "W", "workdir: elevated starts in the protected copy folder");
+            Check(ScriptService.WorkingDirectoryFor(false, Path.GetTempPath(), "W") == Path.GetTempPath(), "workdir: unelevated starts in the script's own folder");
+            Check(ScriptService.WorkingDirectoryFor(false, null, "W") == "W", "workdir: an embedded script starts in its copy folder");
+            if (OperatingSystem.IsWindows())
+                Check(Path.IsPathRooted(ScriptService.CmdPath) && Path.IsPathRooted(ScriptService.PowerShellPath), "run: cmd and PowerShell by full path");
+
             var elevatedNone = new ScriptService { IsElevated = () => true, IsApproved = _ => false };
             var res = elevatedNone.Run("@embed:echo hi", "pre-connect", "T");
             Check(res.ExitCode == -1 && res.Output.Contains("not approved"), "run: elevated + not approved = refused");

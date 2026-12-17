@@ -79,7 +79,9 @@ namespace MasselGUARD.Services
                         if (!r.Enabled) { S($"{head}: disabled, skipped.", SimLevel.Muted, 1); continue; }
                         if (!NetworkMatcher.IsRuleUsed(cfg, r))
                         {
-                            S(!cfg.NearbyWifiEnabled && NetworkMatcher.UsesNearby(r)
+                            S(NetworkMatcher.NearbyUnsafe(r)
+                                ? $"{head}: a nearby Wi-Fi rule that disconnects or uses \"is not nearby\" could be steered by a fake Wi-Fi name, skipped."
+                                : !cfg.NearbyWifiEnabled && NetworkMatcher.UsesNearby(r)
                                 ? $"{head}: uses nearby Wi-Fi, which is off in Settings, skipped."
                                 : $"{head}: not used in Simple Wi-Fi mode (more than a plain SSID condition), skipped.", SimLevel.Muted, 1);
                             continue;
@@ -103,8 +105,7 @@ namespace MasselGUARD.Services
                         }
                         var state = NetworkMatcher.RuleState(r, net);
                         bool all = state == true;
-                        if (state == null && !decided)  { S("cannot be decided while nearby Wi-Fi is unknown: NOTHING CHANGES (lower rules and the default are not reached).", SimLevel.Bad, 2); decided = true; }
-                        else if (state == null)         S("cannot be decided, but a rule higher in the table already matched: ignored.", SimLevel.Muted, 2);
+                        if (state == null)              S("nearby Wi-Fi is unknown: no match, the next rule or the default decides.", SimLevel.Bad, 2);
                         else if (!all)                  S("not all conditions hold: no match.", SimLevel.Bad, 2);
                         else if (!decided)              { S("all conditions hold: FIRST MATCH, this rule decides.", SimLevel.Good, 2); decided = true; winner = r; }
                         else                            S("all conditions hold, but a rule higher in the table already matched: ignored.", SimLevel.Muted, 2);
@@ -117,18 +118,13 @@ namespace MasselGUARD.Services
                     if (decided) S("Not reached (a network rule already decided).", SimLevel.Muted, 1);
                     else
                     {
-                        var trustState = NetworkMatcher.TrustState(cfg.TrustedNetworks, net, cfg.NearbyWifiEnabled);
-                        bool trusted = trustState == true;
+                        bool trusted = NetworkMatcher.TrustState(cfg.TrustedNetworks, net);
                         var tr = cfg.Rules.Select((r, i) => (r, i)).Where(x => x.r.Kind == "trusted").ToList();
                         if (tr.Count == 0) S("There are no trusted-network rules.", SimLevel.Muted, 1);
-                        else if (trustState == null && tr.Any(x => x.r.Enabled))
-                        {
-                            S("No trusted entry matches and a nearby: entry cannot be checked (the nearby list cannot be read): " +
-                              "neither trusted nor untrusted rules fire and NOTHING CHANGES.", SimLevel.Bad, 1);
-                            decided = true;
-                        }
                         else
                         {
+                            if (NetworkMatcher.HasNearbyTrustedEntries(cfg.TrustedNetworks))
+                                S("nearby: entries on the trusted list are ignored: anyone can broadcast a Wi-Fi name.", SimLevel.Muted, 1);
                             S($"The network is {(trusted ? "ON" : "NOT on")} the trusted list ({cfg.TrustedNetworks.Count} entries).", SimLevel.Info, 1);
                             foreach (var (r, i) in tr)
                             {
@@ -286,15 +282,20 @@ namespace MasselGUARD.Services
             var dw = Describe(true, "Ignored", true, null, null, null);
             Check("sim-describe-wired-no-ssid", dw.Ssid == null && !dw.IsOpen && dw.IsWired);
 
-            // Nearby Wi-Fi (#86): unknown stops the walk with "nothing changes"; a seen network matches.
+            // Nearby Wi-Fi (#86): a seen network matches; unknown is no match, so the default decides (security review).
             var nearCfg = new AppConfig { EnableTunnels = true, NearbyWifiEnabled = true, DefaultAction = "activate", DefaultTunnel = "Full" };
-            var rNear = Net("", "Desk", C("conntype", "wired"), C("nearby", "OfficeWiFi"));
+            var rNear = Net("Office", "Desk", C("conntype", "wired"), C("nearby", "OfficeWiFi"));
             nearCfg.Rules.Add(rNear);
             var nSeen = Run(nearCfg, Describe(true, null, false, null, null, null, nearbySsids: new[] { "OfficeWiFi" }), now);
-            Check("sim-nearby-seen", nSeen.Winner == rNear && nSeen.Tunnel.Action == RuleEngine.ActionKind.Disconnect);
+            Check("sim-nearby-seen", nSeen.Winner == rNear && nSeen.Tunnel.TunnelName == "Office");
             var nUnk = Run(nearCfg, Describe(true, null, false, null, null, null), now);
-            Check("sim-nearby-unknown", nUnk.Winner == null && nUnk.Tunnel.Action == RuleEngine.ActionKind.None
-                                        && nUnk.Steps.Any(s => s.Text.Contains("NOTHING CHANGES")));
+            Check("sim-nearby-unknown", nUnk.Winner != rNear && nUnk.Tunnel.TunnelName == "Full"
+                                        && nUnk.Steps.Any(s => s.Text.Contains("nearby Wi-Fi is unknown")));
+            var rNearOff = Net("", "Desk off", C("nearby", "OfficeWiFi"));   // a nearby rule that disconnects is never used
+            var offCfg = new AppConfig { EnableTunnels = true, NearbyWifiEnabled = true, DefaultAction = "activate", DefaultTunnel = "Full", Rules = { rNearOff } };
+            var nOff = Run(offCfg, Describe(true, null, false, null, null, null, nearbySsids: new[] { "OfficeWiFi" }), now);
+            Check("sim-nearby-disconnect-skipped", nOff.Winner != rNearOff && nOff.Tunnel.TunnelName == "Full"
+                                                   && nOff.Steps.Any(s => s.Text.Contains("fake Wi-Fi name")));
             Check("sim-describe-nearby-unknown", Describe(true, null, false, null, null, null).NearbySsids == null);
 
             return (pass, fail, failures);

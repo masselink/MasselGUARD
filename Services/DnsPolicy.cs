@@ -80,11 +80,6 @@ namespace MasselGUARD.Services
             {
                 var m = NetworkMatcher.MatchingRules(cfg.Rules, network,
                             r => !string.IsNullOrEmpty(r.DnsProfileId) && NetworkMatcher.IsRuleUsed(cfg, r)).FirstOrDefault();   // table order: first hit wins
-                // An undecidable rule above it (nearby Wi-Fi without a scan) might be the right one: no change (#86).
-                var u = NetworkMatcher.FirstUndecided(cfg.Rules, network, m,
-                            r => !string.IsNullOrEmpty(r.DnsProfileId) && NetworkMatcher.IsRuleUsed(cfg, r));
-                if (u != null)
-                    return new(DnsActionKind.None, null, $"Rule: {NetworkMatcher.NetName(network)}: nearby Wi-Fi unknown → no DNS change");
                 if (m != null)
                     return Resolve(cfg, m.DnsProfileId, $"Rule: {NetworkMatcher.NetName(network)}");
             }
@@ -98,9 +93,7 @@ namespace MasselGUARD.Services
                     if (!r.Enabled || r.Kind != "trusted" || string.IsNullOrEmpty(r.DnsProfileId)) continue;
                     if (isTrusted == null)
                     {
-                        isTrusted = NetworkMatcher.TrustState(cfg.TrustedNetworks, network, cfg.NearbyWifiEnabled);
-                        if (isTrusted == null)   // a nearby: entry could not be checked: neither side fires (#86)
-                            return new(DnsActionKind.None, null, "Trusted networks: nearby Wi-Fi unknown → no DNS change");
+                        isTrusted = NetworkMatcher.TrustState(cfg.TrustedNetworks, network);
                     }
 
                     bool sideMatches = r.TrustedWhenOnList ? isTrusted.Value : !isTrusted.Value;

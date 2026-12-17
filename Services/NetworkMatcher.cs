@@ -204,23 +204,6 @@ namespace MasselGUARD.Services
             return unknown ? null : true;
         }
 
-        /// <summary>The first enabled network rule (table order) that cannot be decided right now and sits ABOVE the
-        /// first rule that does match (<paramref name="firstMatch"/>, null = none matches). Such a rule might be the
-        /// one that should win, so the caller changes nothing instead of falling through to a lower rule, the
-        /// trusted rules or the default (issue #86: unknown means no change). Null when there is none.</summary>
-        public static TunnelRule? FirstUndecided(
-            IEnumerable<TunnelRule> rules, NetworkIdentity? id, TunnelRule? firstMatch, Func<TunnelRule, bool>? filter = null)
-        {
-            if (id == null) return null;
-            foreach (var r in rules)
-            {
-                if (ReferenceEquals(r, firstMatch)) return null;
-                if (!r.Enabled || !r.IsNetworkKind || (filter != null && !filter(r))) continue;
-                if (RuleState(r, id) == null) return r;
-            }
-            return null;
-        }
-
         // ── Trusted-networks list ─────────────────────────────────────────────
 
         /// <summary>A trusted-list entry as (matchBy, value). A bare string is an SSID (the original
@@ -245,28 +228,29 @@ namespace MasselGUARD.Services
             _                         => value.Trim(),
         };
 
-        /// <summary>True when any entry of the trusted list matches this network.</summary>
-        public static bool IsTrusted(IEnumerable<string>? trustedList, NetworkIdentity? id, bool nearbyEnabled = true) =>
-            TrustState(trustedList, id, nearbyEnabled) == true;
+        /// <summary>True when any entry of the trusted list matches this network. <c>nearby:</c> entries never count:
+        /// anyone can broadcast a Wi-Fi name, so a network in range is no proof of a place, and trusting on it would let
+        /// a hotspot named after the user's home turn the "untrusted network" protection off (security review of #86).</summary>
+        public static bool IsTrusted(IEnumerable<string>? trustedList, NetworkIdentity? id) =>
+            TrustState(trustedList, id);
 
-        /// <summary>Three-valued trusted check: true when any entry matches; NULL when none matches but a
-        /// <c>nearby:</c> entry could not be checked (no scan), so the network might be trusted; false otherwise.
-        /// On NULL neither the trusted nor the untrusted rules fire (issue #86). With <paramref name="nearbyEnabled"/>
-        /// false (the setting is off) <c>nearby:</c> entries are ignored.</summary>
-        public static bool? TrustState(IEnumerable<string>? trustedList, NetworkIdentity? id, bool nearbyEnabled = true)
+        /// <summary>Is this network on the trusted list? Always decided (never "unknown"): <c>nearby:</c> entries are
+        /// ignored, see <see cref="IsTrusted"/>.</summary>
+        public static bool TrustState(IEnumerable<string>? trustedList, NetworkIdentity? id)
         {
             if (trustedList == null || id == null) return false;
-            bool unknown = false;
             foreach (var entry in trustedList)
             {
                 var (by, value) = ParseTrustedEntry(entry);
-                if (string.IsNullOrWhiteSpace(value)) continue;
-                if (by == NetworkMatchBy.NearbySsid && !nearbyEnabled) continue;
-                if (by == NetworkMatchBy.NearbySsid && id.NearbySsids == null) { unknown = true; continue; }
+                if (string.IsNullOrWhiteSpace(value) || by == NetworkMatchBy.NearbySsid) continue;
                 if (Matches(by, value, id)) return true;
             }
-            return unknown ? null : false;
+            return false;
         }
+
+        /// <summary>The trusted list has <c>nearby:</c> entries, which are not used (see <see cref="IsTrusted"/>).</summary>
+        public static bool HasNearbyTrustedEntries(IEnumerable<string>? trustedList) =>
+            trustedList != null && trustedList.Any(e => ParseTrustedEntry(e).matchBy == NetworkMatchBy.NearbySsid);
 
         /// <summary>The nearby SSIDs that the enabled network rules and the trusted list ask about (issue #86). Empty =
         /// nothing uses the condition, so no scan is needed. Only these are kept on the identity.</summary>
@@ -277,14 +261,7 @@ namespace MasselGUARD.Services
                 if (r.Enabled && r.IsNetworkKind && IsRuleUsed(cfg, r))
                     foreach (var c in r.EffectiveConditions)
                         if (c.By == NetworkMatchBy.NearbySsid && !string.IsNullOrWhiteSpace(c.Value)) set.Add(c.Value.Trim());
-            if (!cfg.NearbyWifiEnabled) return set;
-            if (cfg.Rules.Any(r => r.Enabled && r.Kind == "trusted"))
-                foreach (var t in cfg.TrustedNetworks)
-                {
-                    var (by, value) = ParseTrustedEntry(t);
-                    if (by == NetworkMatchBy.NearbySsid && !string.IsNullOrWhiteSpace(value)) set.Add(value);
-                }
-            return set;
+            return set;   // nearby: entries in the trusted list are not used, so they need no scan
         }
 
         /// <summary>The scanned SSIDs narrowed to the ones in use, sorted (a stable list for the fingerprint).
@@ -326,7 +303,20 @@ namespace MasselGUARD.Services
         public static bool IsRuleUsed(AppConfig cfg, TunnelRule rule) =>
             (!cfg.SimpleWifiMode || !rule.IsNetworkKind || rule.IsSimpleSsidRule)   // only NETWORK rules are restricted:
                                                                                    // trusted-network and schedule rules always work
-            && (cfg.NearbyWifiEnabled || !UsesNearby(rule));                       // "nearby Wi-Fi" is off in Settings (#86)
+            && (cfg.NearbyWifiEnabled || !UsesNearby(rule))                        // "nearby Wi-Fi" is off in Settings (#86)
+            && !NearbyUnsafe(rule);                                                // see NearbyUnsafe
+
+        /// <summary>A nearby-Wi-Fi rule that someone else could steer by broadcasting a Wi-Fi name (security review of
+        /// #86): an "is not nearby" condition (a hotspot with that name makes it false, so a protecting rule stops
+        /// firing) or a rule that disconnects (a hotspot with that name drops the tunnel). Such a rule is never used. A
+        /// rule with only "is nearby" conditions that connects a tunnel or sets DNS is used: the worst a fake name does
+        /// is bring up one of the user's own tunnels.</summary>
+        public static bool NearbyUnsafe(TunnelRule rule)
+        {
+            if (!UsesNearby(rule)) return false;
+            if (rule.EffectiveConditions.Any(c => c.By == NetworkMatchBy.NearbySsid && c.Not)) return true;
+            return string.IsNullOrEmpty(rule.Tunnel) && string.IsNullOrEmpty(rule.DnsProfileId);
+        }
 
         /// <summary>The rule has a "nearby Wi-Fi" condition (issue #86).</summary>
         public static bool UsesNearby(TunnelRule rule) =>
@@ -725,30 +715,38 @@ namespace MasselGUARD.Services
             Eq("nearby-rule-unknown",         RuleState(rDesk, deskUnknown), (bool?)null);
             Eq("nearby-rule-false-wins",      RuleState(Multi(Cnd("conntype", "wifi"), Cnd("nearby", "OfficeWiFi")), deskUnknown), (bool?)false);
             Check("nearby-rule-unknown-no-match", !RuleMatches(rDesk, deskUnknown));
-            // FirstUndecided: only an undecidable rule ABOVE the first match counts.
-            rDesk.Enabled = true;
-            var rBelow = Multi(Cnd("dnssuffix", "corp.example.com"));
-            Check("nearby-undecided-above",   FirstUndecided(new[] { rDesk, rBelow }, deskUnknown, rBelow) == rDesk);
-            Check("nearby-undecided-below",   FirstUndecided(new[] { rBelow, rDesk }, deskUnknown, rBelow) == null);
-            Check("nearby-undecided-nomatch", FirstUndecided(new[] { rDesk }, deskUnknown, null) == rDesk);
-            Check("nearby-undecided-known",   FirstUndecided(new[] { rDesk, rBelow }, deskSeen, rDesk) == null);
-            // Trusted list: nearby: prefix and the three-valued state.
+            // An unknown nearby rule above another one does not hold it up: the lower rule wins (security review of #86).
+            rDesk.Enabled = true; rDesk.Tunnel = "Office";
+            var rBelow = Multi(Cnd("conntype", "wired")); rBelow.Enabled = true; rBelow.Tunnel = "Full";
+            Check("nearby-unknown-falls-through", MatchingRules(new[] { rDesk, rBelow }, deskUnknown).FirstOrDefault() == rBelow);
+            Check("nearby-seen-wins",             MatchingRules(new[] { rDesk, rBelow }, deskSeen).FirstOrDefault() == rDesk);
+            // Trusted list: nearby: entries are parsed (kept in the list) but never trust anything.
             Eq("nearby-trusted-parse",   ParseTrustedEntry(" Nearby: OfficeWiFi ").matchBy, NetworkMatchBy.NearbySsid);
             Eq("nearby-trusted-value",   ParseTrustedEntry("nearby:OfficeWiFi").value, "OfficeWiFi");
             Eq("nearby-trusted-format",  FormatTrustedEntry(NetworkMatchBy.NearbySsid, " OfficeWiFi "), "nearby:OfficeWiFi");
-            Eq("nearby-trust-seen",      TrustState(new[] { "nearby:OfficeWiFi" }, deskSeen),    (bool?)true);
-            Eq("nearby-trust-none",      TrustState(new[] { "nearby:OfficeWiFi" }, deskNone),    (bool?)false);
-            Eq("nearby-trust-unknown",   TrustState(new[] { "nearby:OfficeWiFi" }, deskUnknown), (bool?)null);
-            Eq("nearby-trust-other-wins", TrustState(new[] { "nearby:OfficeWiFi", "suffix:corp.example.com" }, deskUnknown), (bool?)true);
-            Eq("nearby-trust-off-ignored", TrustState(new[] { "nearby:OfficeWiFi" }, deskUnknown, nearbyEnabled: false), (bool?)false);
-            Check("nearby-istrusted-unknown-false", !IsTrusted(new[] { "nearby:OfficeWiFi" }, deskUnknown));
+            Check("nearby-trust-seen-ignored",    !TrustState(new[] { "nearby:OfficeWiFi" }, deskSeen));      // a fake hotspot cannot make a place trusted
+            Check("nearby-trust-none",            !TrustState(new[] { "nearby:OfficeWiFi" }, deskNone));
+            Check("nearby-trust-unknown-decided", !TrustState(new[] { "nearby:OfficeWiFi" }, deskUnknown));   // decided: untrusted, protection applies
+            Check("nearby-trust-other-wins",      TrustState(new[] { "nearby:OfficeWiFi", "suffix:corp.example.com" }, deskUnknown));
+            Check("nearby-trusted-entries-seen",  HasNearbyTrustedEntries(new[] { "Home", "nearby:OfficeWiFi" }) && !HasNearbyTrustedEntries(new[] { "Home" }));
+            // Rules someone could steer with a fake Wi-Fi name are never used.
+            var nUse = new AppConfig { NearbyWifiEnabled = true };
+            TunnelRule NR(string tunnel, string dns, params RuleCondition[] cs)
+            { var r = new TunnelRule { Kind = "network", Enabled = true, Tunnel = tunnel, DnsProfileId = dns }; r.SetConditions(cs.ToList()); return r; }
+            Check("nearby-connect-used",      IsRuleUsed(nUse, NR("Office", "", cNear)));
+            Check("nearby-dns-only-used",     IsRuleUsed(nUse, NR("", "corp", cNear)));
+            Check("nearby-disconnect-unused", !IsRuleUsed(nUse, NR("", "", cNear)) && NearbyUnsafe(NR("", "", cNear)));
+            Check("nearby-not-unused",        !IsRuleUsed(nUse, NR("Full", "", cNotNear)));
+            Check("nearby-not-dns-unused",    !IsRuleUsed(nUse, NR("", "corp", cNotNear)));
+            Check("no-nearby-disconnect-used", IsRuleUsed(nUse, NR("", "", new RuleCondition { By = "ssid", Value = "Home" })));
             // Only the SSIDs in use are scanned/kept; the setting gates the rules.
             var nCfg = new AppConfig { NearbyWifiEnabled = true };
             var nRule = Multi(Cnd("nearby", "OfficeWiFi")); nRule.Enabled = true; nCfg.Rules.Add(nRule);
             nCfg.TrustedNetworks.Add("nearby:HomeWiFi"); nCfg.TrustedNetworks.Add("Cafe");
-            Check("nearby-inuse-rule-only", NearbySsidsInUse(nCfg).SetEquals(new[] { "OfficeWiFi" }));   // no trusted rule yet
+            nRule.Tunnel = "Office";
+            Check("nearby-inuse-rule-only", NearbySsidsInUse(nCfg).SetEquals(new[] { "OfficeWiFi" }));
             nCfg.Rules.Add(new TunnelRule { Kind = "trusted", TrustedWhen = "trusted" });
-            Check("nearby-inuse-with-trusted", NearbySsidsInUse(nCfg).SetEquals(new[] { "OfficeWiFi", "HomeWiFi" }));
+            Check("nearby-inuse-no-trusted-entries", NearbySsidsInUse(nCfg).SetEquals(new[] { "OfficeWiFi" }));   // nearby: entries are not scanned for
             Check("nearby-rule-used-on",  IsRuleUsed(nCfg, nRule) && UsesNearby(nRule));
             nCfg.NearbyWifiEnabled = false;
             Check("nearby-inuse-off-empty", NearbySsidsInUse(nCfg).Count == 0);

@@ -144,7 +144,7 @@ Wi-Fi events only trigger an evaluation. Rules, DNS and the network history work
 
 **Gateway MAC cache.** `NetworkMonitor` resolves the router's MAC with `SendARP` only when a rule or trusted entry needs it, and caches it for 60 s **per adapter and network** (not by IP alone); the cache is cleared on every network change, so a new network with the same router address never inherits a trusted MAC (#74).
 
-**Nearby Wi-Fi scan (#86).** With `AppConfig.NearbyWifiEnabled` on and a rule or `nearby:` trusted entry using it (`NetworkMatcher.NearbySsidsInUse`), `WiFiService.ScanNearby` reads `WlanGetAvailableNetworkList` (and asks for a `WlanScan` at most once a minute). `ERROR_ACCESS_DENIED` means Location is off (Windows 11 24H2+); a radio that is off or no Wi-Fi adapter also gives no list. Only the SSIDs the rules ask about are kept (`FilterNearby`), so passing networks never change the snapshot. No Windows event fires when a network comes into range, so `MainViewModel.CheckNearby` re-captures once a minute off the UI thread. The result rides on each adapter as `NetworkIdentity.NearbySsids`, where **null means unknown**.
+**Nearby Wi-Fi scan (#86).** With `AppConfig.NearbyWifiEnabled` on and a rule using it (`NetworkMatcher.NearbySsidsInUse`), `WiFiService.ScanNearby` reads `WlanGetAvailableNetworkList` (and asks for a `WlanScan` at most once a minute). `ERROR_ACCESS_DENIED` means Location is off (Windows 11 24H2+); a radio that is off or no Wi-Fi adapter also gives no list. Only the SSIDs the rules ask about are kept (`FilterNearby`), so passing networks never change the snapshot. No Windows event fires when a network comes into range, so `MainViewModel.CheckNearby` re-captures once a minute off the UI thread. The result rides on each adapter as `NetworkIdentity.NearbySsids`, where **null means unknown**.
 
 ---
 
@@ -166,7 +166,7 @@ Wi-Fi events only trigger an evaluation. Rules, DNS and the network history work
 
 **DNS-only rules** (`DnsPolicy.IsDnsOnly`: empty `Tunnel` + a `DnsProfileId`) are skipped on the tunnel axis in steps 3 and 4 and in `EvaluateSchedules`: they never disconnect, and the next matching rule, the trusted rules or the default action decide the tunnel (#76). An empty tunnel without a DNS profile is a disconnect rule.
 
-**Unknown Nearby Wi-Fi** (three-valued matching, #86): `NetworkMatcher.ConditionState`/`RuleState` return null for a nearby condition without a scan (also negated). When `FirstUndecided` finds such a rule **above** the first match, step 3 returns *no change* instead of falling through. In step 4, `TrustState` is null when no entry matches and a `nearby:` entry is unknown; neither trusted side fires and nothing changes. With the setting off, rules that use it are not used (`IsRuleUsed`) and `nearby:` entries are skipped.
+**Unknown and faked Nearby Wi-Fi** (#86 + security review): `NetworkMatcher.ConditionState`/`RuleState` return null for a nearby condition without a scan; such a rule does not match, so step 3 falls through to the next rule, the trusted rules and the default. Because anyone can broadcast a Wi-Fi name, `TrustState` ignores `nearby:` entries and `NearbyUnsafe` (part of `IsRuleUsed`) drops nearby rules that disconnect or say "is not nearby". With the setting off, rules that use it are not used (`IsRuleUsed`).
 
 When the last network disappears, `EvaluateWifiDisconnected` applies the default action only if it is *disconnect*. Schedule rules are evaluated separately by `EvaluateSchedules`.
 
@@ -250,7 +250,7 @@ Script values take two forms:
 
 Only `.bat`, `.cmd` and `.ps1` are run. `.ps1` → `powershell.exe -ExecutionPolicy Bypass -File`. `.bat`/`.cmd` → `cmd.exe /c`. stdout and stderr are read together (no pipe deadlock) and logged with the exit code; a script is stopped after 5 minutes (`ScriptService.Timeout`). Non-zero exit is a warning but does not abort the operation. Environment: `MASSELGUARD_TUNNEL`, `MASSELGUARD_HOOK` and, for a path, `MASSELGUARD_SCRIPT_DIR` (the script's own folder, also the working directory).
 
-**Approval when elevated (#70).** `config.json` can be changed by any process of the same user, so an **elevated** process (direct mode) runs a script only when the SHA-256 of its type and text is in `%ProgramData%\MasselGUARD\scripts\approved.txt` (`ScriptApproval`, folder from `SecureFolders.EnsureDataSub`). An elevated save in the tunnel editor approves the scripts as they are (`ScriptApproval.Approve`); anything else is skipped with the log line *Script not run: it was not approved*. The script is read once, checked, and the checked copy runs from a new random folder under `%ProgramData%\MasselGUARD\scripts\run\`, so it cannot be swapped between check and run. Unelevated (service mode) scripts run with the user's own rights and need no approval. Selftest suite `ScriptApproval`.
+**Approval when elevated (#70).** `config.json` can be changed by any process of the same user, so an **elevated** process (direct mode) runs a script only when the SHA-256 of its type and text is in `%ProgramData%\MasselGUARD\scripts\approved.txt` (`ScriptApproval`, folder from `SecureFolders.EnsureDataSub`). An elevated save in the tunnel editor approves the scripts the user changed in that edit (`ScriptApproval.Plan` against the values before it); an unchanged, unapproved script is shown (`Preview`) and approved only on a yes (`ApproveHashes`, by the hash of what was shown); anything else is skipped with the log line *Script not run: it was not approved*. The script is read once, checked, and the checked copy runs from a new random folder under `%ProgramData%\MasselGUARD\scripts\run\`, so it cannot be swapped between check and run; elevated it also starts there (`WorkingDirectoryFor`, `NoDefaultCurrentDirectoryInExePath=1`), and `cmd.exe`/`powershell.exe` are started by full system path, so nothing planted next to the script or in the app folder runs instead. Unelevated (service mode) scripts run with the user's own rights and need no approval. Selftest suite `ScriptApproval`.
 
 ---
 
@@ -330,11 +330,11 @@ Serialised from `Models/AppConfig.cs`, which is the full list of settings. A few
 |---|---|
 | `Tunnels`, `TunnelGroups` | Tunnel entries (no key material) and groups |
 | `Rules` | Automation rules, in evaluation order |
-| `TrustedNetworks` | Trusted list: SSIDs and `suffix:` / `mac:` / `subnet:` / `nearby:` entries |
+| `TrustedNetworks` | Trusted list: SSIDs and `suffix:` / `mac:` / `subnet:` entries (`nearby:` entries are ignored) |
 | `DefaultAction`, `DefaultTunnel` | `"none"` / `"disconnect"` / `"activate"` and its tunnel |
 | `OpenWifiTunnel`, `ConnectOnStartTunnel` | Tunnel names |
 | `ManualMode`, `PrimaryNetworkMode` | Automation off; how the primary network is chosen |
-| `NearbyWifiEnabled` | Nearby Wi-Fi conditions and `nearby:` entries (off by default) |
+| `NearbyWifiEnabled` | Nearby Wi-Fi rule conditions (off by default) |
 | `KillSwitchMode`, `AutoReconnectMode` | Global modes |
 | `DnsProfiles` and other `Dns*` keys | [Section 44](#44-dns-automation) |
 | `Language`, `ActiveTheme`, `SystemThemeMode`, `LogLevelSetting` | Interface and logging |

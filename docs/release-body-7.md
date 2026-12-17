@@ -33,7 +33,7 @@ When a tunnel with a host name endpoint stops answering, for example after movin
 - **Mode Always now really means always:** traffic outside a tunnel is blocked from startup, also while no tunnel is connected (before the first connect, after a failed connect, while switching, after a disconnect). Switch to *Per tunnel* to lift it.
 
 **Security**
-- **Scripts run as administrator only when you approved them** (#70): saving a tunnel in the editor approves its scripts. A script changed outside the editor, or imported with a tunnel, is skipped until you save the tunnel again.
+- **Scripts run as administrator only when you approved them** (#70): a script you type or change in the editor is approved when you save; a script changed outside the editor, or imported with a tunnel, is skipped until you approve it (saving the tunnel shows it and asks).
 - **Updates are unpacked in a protected folder**, no longer in `%TEMP%` (#71).
 - How to report a security problem privately: [SECURITY.md](SECURITY.md) (#69).
 
@@ -50,7 +50,7 @@ When a tunnel with a host name endpoint stops answering, for example after movin
 **Automation**
 - **Fixed: a DNS-only rule disconnected the tunnel.** A rule with a DNS profile and no tunnel now only changes DNS; the next matching rule, the trusted-network rules or the default action decide the tunnel.
 - A failed automatic connect is tried again, with waits growing from 5 seconds up to 5 minutes, as long as you stay on that network.
-- **Nearby Wi-Fi in rules** (#86, off by default, Settings > Automation): a rule or trusted entry can check that a Wi-Fi network is in range, for example the office Wi-Fi while you are on a cable at your desk. Needs Location on Windows 11; when the list cannot be read, such a rule changes nothing.
+- **Nearby Wi-Fi in rules** (#86, off by default, Settings > Automation): a rule can check that a Wi-Fi network is in range, for example the office Wi-Fi while you are on a cable at your desk. Needs Location on Windows 11; when the list cannot be read the rule does not match and the next rule or the default decides. Because anyone can broadcast a Wi-Fi name, a nearby condition is only used to connect a tunnel or set DNS, never to disconnect or to trust a network.
 
 ## Upgrading
 - **Using pre/post scripts without the background service?** Open each tunnel that has scripts and save it once, or its scripts are skipped. A script that finds its own folder through `%~dp0` should use `%MASSELGUARD_SCRIPT_DIR%`.

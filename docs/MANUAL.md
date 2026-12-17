@@ -360,12 +360,12 @@ A rule with a **DNS profile** and **no tunnel** only changes DNS. It takes no pa
 
 ### Nearby Wi-Fi
 
-With **Nearby Wi-Fi networks in rules** turned on (Settings → Automation, off by default), a rule can check that a Wi-Fi network is **in range**, and the trusted list accepts `nearby:<name>` entries. Typical use: on a cable at your desk, treat the place as trusted when the office Wi-Fi is in range, which a cable alone cannot show.
+With **Nearby Wi-Fi networks in rules** turned on (Settings → Automation, off by default), a rule can check that a Wi-Fi network is **in range**. Typical use: on a cable at your desk, connect the office tunnel when the office Wi-Fi is in range, which a cable alone cannot show.
 
-- The list of networks in range is read about once a minute, and only while a rule or trusted entry uses it. Only the names your rules ask about are kept.
+- The list of networks in range is read about once a minute, and only while a rule uses it. Only the names your rules ask about are kept.
 - **Needs Location:** recent Windows 11 versions only give apps the list of nearby networks when Location is on (Settings → Privacy & security → Location, including *Let desktop apps access your location*). The setting and the log say so when the list cannot be read.
-- **Unknown means no change:** when the list cannot be read (Location off, Wi-Fi radio off, no Wi-Fi adapter) the condition is unknown. A rule above the first match that depends on it, and the trusted-network rules when a `nearby:` entry is the only one that could match, change nothing: lower rules and the default action are **not** used instead.
-- **Weaker proof than a router MAC:** anyone can name a hotspot after your network. Use it together with another condition.
+- **Unknown is no match:** when the list cannot be read (Location off, Wi-Fi radio off, no Wi-Fi adapter) the condition is unknown and the rule does not match: the next rule or the default action decides.
+- **A Wi-Fi name can be faked:** anyone can name a hotspot after your network. So a nearby condition is only used in rules that **connect a tunnel or set DNS**, and only as *is nearby*. A rule that disconnects, or uses *is not nearby*, stays in the list dimmed and is not used, and `nearby:` entries in the trusted list are ignored. A fake hotspot can at most bring up one of your own tunnels; it can never switch the untrusted-network protection off.
 - With the setting off, rules that use it stay in the list, dimmed, and are not used.
 - Not used by the background service while no window is open (it cannot read the list), or while no network is connected.
 
@@ -582,7 +582,7 @@ The rules themselves are on the main window; this page holds the settings around
 
 - **Default Action** - Do nothing / Disconnect all tunnels / Activate tunnel
 - **Open Network Protection** - the tunnel for passwordless Wi-Fi
-- **Trusted networks (SSIDs)** - one entry per line; **Add current WiFi network** appends the one you're on. A bare name is a Wi-Fi SSID; `suffix:corp.example.com`, `mac:aa:bb:cc:00:11:22` and `subnet:10.20.0.0/16` match a network by DNS suffix, router MAC or subnet, and `nearby:OfficeWiFi` (with *Nearby Wi-Fi* on) trusts the place while that Wi-Fi is in range. Used by *Trusted networks* rules
+- **Trusted networks (SSIDs)** - one entry per line; **Add current WiFi network** appends the one you're on. A bare name is a Wi-Fi SSID; `suffix:corp.example.com`, `mac:aa:bb:cc:00:11:22` and `subnet:10.20.0.0/16` match a network by DNS suffix, router MAC or subnet. `nearby:` entries are ignored here: anyone can broadcast a Wi-Fi name. Used by *Trusted networks* rules
 - **Primary network** - when Wi-Fi and a cable (or mobile broadband) are connected at the same time, which one decides the tunnel: *Follow Windows (best default route)*, the default, *Prefer wired* or *Prefer Wi-Fi*. On a tie, wired comes before Wi-Fi and Wi-Fi before mobile broadband. DNS rules apply to every connected adapter
 - **Simple Wi-Fi mode** - only Wi-Fi networks are considered, so a docked cable never takes over, and only rules with one Wi-Fi name condition are used; other rules stay in the list, dimmed
 - **Nearby Wi-Fi networks in rules** - off by default. Lets a rule check whether a Wi-Fi network is in range, see [Nearby Wi-Fi](#nearby-wi-fi). The card warns that it needs Windows Location and that a network name is weak proof, and shows the current problem when the list cannot be read
@@ -674,9 +674,9 @@ Imported, everything applies; as a preset only `KillSwitchMode`, `UpdateCheckFre
 
 Four hook points per tunnel - **Before connect**, **After connect**, **Before disconnect**, **After disconnect** - in the tunnel editor's **Fields** tab. Point to a `.bat` or `.ps1` file (**Browse…**) or **Embed** a script inline. Scripts run with the rights of the process that connects the tunnel; exit code 0 means success. Output is logged at the Enhanced log level. A `.bat`, `.cmd` or `.ps1` file can be given; other file types are refused.
 
-**Approval when running elevated.** Without the background service, MasselGUARD runs elevated, and so would every script. Because `config.json` can be changed by any program running as you, without a UAC prompt, a script only runs elevated when its exact content was approved: saving the tunnel in the editor (in the elevated app) approves its scripts as they are at that moment. A script changed afterwards (the file on disk, or the config by hand), or one that came in with an imported tunnel, is not run; the log says *Script not run: it was not approved* and you approve it by opening the tunnel in the editor and saving it. With the background service the app runs unelevated, scripts run with your own rights and need no approval.
+**Approval when running elevated.** Without the background service, MasselGUARD runs elevated, and so would every script. Because `config.json` can be changed by any program running as you, without a UAC prompt, a script only runs elevated when its exact content was approved. A script you type, pick or change in the tunnel editor (in the elevated app) is approved when you save. A script that was already on the tunnel and is not approved (changed afterwards on disk or in the config, or imported with a tunnel) is not run; the log says *Script not run: it was not approved*. When you next save that tunnel, MasselGUARD shows the start of the script and asks whether to approve it; approve it only if you wrote it or trust it. With the background service the app runs unelevated, scripts run with your own rights and need no approval.
 
-The script runs from a copy in a protected folder, so `%~dp0` / `$PSScriptRoot` point at that copy. A script given by path starts in its own folder (the working directory), and finds that folder in `%MASSELGUARD_SCRIPT_DIR%`; `%MASSELGUARD_TUNNEL%` and `%MASSELGUARD_HOOK%` hold the tunnel name and the hook. A script that runs longer than 5 minutes is stopped.
+The script runs from a copy in a protected folder, so `%~dp0` / `$PSScriptRoot` point at that copy. A script given by path finds its own folder in `%MASSELGUARD_SCRIPT_DIR%`; it starts there only when it runs with your own rights (background service). Running elevated it starts in the protected copy folder, so a program placed next to the script cannot run in its place; `%MASSELGUARD_TUNNEL%` and `%MASSELGUARD_HOOK%` hold the tunnel name and the hook. A script that runs longer than 5 minutes is stopped.
 
 ---
 
@@ -915,7 +915,7 @@ After an unexpected drop it retries after 5 s, 10 s and 15 s, then gives up. Eve
 `config.json` is damaged (for example after a crash, a full disk or a hand edit). MasselGUARD keeps it as `config.json.damaged-<date>` in `%APPDATA%\MasselGUARD\` and asks: **Quit** (repair or restore the file yourself, then start again) or **Start with defaults** (your tunnels, rules and DNS profiles are then gone from MasselGUARD, but the copy stays). Nothing is saved over the damaged file until you choose. The command line stops with a message (exit code 1). Settings are written to a temporary file first, so a crash during a save no longer damages the file.
 
 **My pre/post script no longer runs after updating to 7.**
-Without the background service a script only runs when it was approved: open the tunnel in the editor and save it once. See [§24](#24-prepost-scripts).
+Without the background service a script only runs when it was approved: open the tunnel in the editor, save it and approve its scripts when asked. See [§24](#24-prepost-scripts).
 
 **A rule with "Nearby Wi-Fi" does nothing.**
 Turn on Location in Windows (Settings → Privacy & security → Location, including desktop apps) and check that the Wi-Fi radio is on. While the list of nearby networks cannot be read the rule changes nothing on purpose; Settings → Automation shows the current problem.

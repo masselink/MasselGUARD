@@ -1237,7 +1237,7 @@ namespace MasselGUARD
             };
             ConfigSvc.Config.Tunnels.Add(stored);
             ConfigSvc.Save();
-            ApproveScripts(stored);
+            ApproveScripts(stored, null);
             LogSvc.Ok($"Tunnel added: {stored.Name}");
             _vm.RebuildTunnelList();
             RebuildTunnelGroups();
@@ -1263,6 +1263,8 @@ namespace MasselGUARD
 
         private void OnEditTunnel(StoredTunnel stored)
         {
+            // The scripts as they were before this edit: only the ones the user changes here are approved by the save.
+            var scriptsBefore = ScriptValues(stored);
             bool isDefault = ConfigSvc.Config.DefaultTunnel    == stored.Name
                           && ConfigSvc.Config.DefaultAction == "activate";
             bool isOpen    = ConfigSvc.Config.OpenWifiTunnel   == stored.Name;
@@ -1441,7 +1443,7 @@ namespace MasselGUARD
             _vm.ResetCapEnforcement(stored.Name);
 
             ConfigSvc.Save();
-            ApproveScripts(stored);
+            ApproveScripts(stored, scriptsBefore);
             _vm.RebuildTunnelList();
             RebuildTunnelGroups();
             NotifyAllBadges();
@@ -1449,16 +1451,33 @@ namespace MasselGUARD
             LogSvc.Ok($"Tunnel updated: {stored.Name}");
         }
 
-        /// <summary>Issue #70: saving a tunnel in the editor approves its scripts, as they are now, for running with
-        /// administrator rights (direct mode, CLI). Unelevated (service mode) scripts run with the user's rights and this
-        /// does nothing. A script changed later, or set by anything but the editor, is refused until the tunnel is saved again.</summary>
-        private void ApproveScripts(StoredTunnel stored)
+        private static string?[] ScriptValues(StoredTunnel t) =>
+            new[] { t.PreConnectScript, t.PostConnectScript, t.PreDisconnectScript, t.PostDisconnectScript };
+
+        /// <summary>Issue #70: scripts run with administrator rights (direct mode, CLI) only once approved. A save in the
+        /// editor approves the scripts the user typed or changed in that edit. A script that was already on the tunnel and
+        /// is not approved (put into config.json by another program, imported, or a script file that changed) is never
+        /// approved by a save alone: it is shown and the user is asked. Unelevated (service mode) scripts run with the
+        /// user's own rights and nothing is approved or asked.</summary>
+        private void ApproveScripts(StoredTunnel stored, string?[]? before)
         {
-            var scripts = new[] { stored.PreConnectScript, stored.PostConnectScript, stored.PreDisconnectScript, stored.PostDisconnectScript };
-            if (scripts.All(string.IsNullOrWhiteSpace)) return;
-            var err = Services.ScriptApproval.Approve(scripts);
+            var after = ScriptValues(stored);
+            if (after.All(string.IsNullOrWhiteSpace) || !Services.ServiceInstaller.IsElevated()) return;
+            var plan = Services.ScriptApproval.Plan(before, after, Services.ScriptApproval.IsApproved);
+            var hashes = new List<string>();
+            foreach (var p in plan)
+            {
+                if (!p.Ask) { hashes.Add(p.Script.Hash); continue; }
+                var preview = Services.ScriptApproval.Preview(p.Value, p.Script);
+                if (ShowThemedYesNo(Lang.T("ScriptApproveAsk", stored.Name, p.Hook, preview), Lang.T("ScriptApproveTitle")))
+                    hashes.Add(p.Script.Hash);
+                else
+                    LogSvc.Warn($"Script '{p.Hook}' of '{stored.Name}' was not approved; it will not run with administrator rights.");
+            }
+            if (hashes.Count == 0) return;
+            var err = Services.ScriptApproval.ApproveHashes(hashes);
             if (err != null) LogSvc.Warn($"Scripts of '{stored.Name}' could not be approved: {err}");
-            else if (Services.ServiceInstaller.IsElevated()) LogSvc.Info($"Scripts of '{stored.Name}' approved to run with administrator rights.");
+            else LogSvc.Info($"Scripts of '{stored.Name}' approved to run with administrator rights ({hashes.Count}).");
         }
 
         // ── Snapshot handover (service mode): the window owns the config, the service may run the rules when it is closed ──
@@ -4269,7 +4288,8 @@ namespace MasselGUARD
                 // Kind-aware display comes straight from the rule (handles wifi / schedule / trusted).
                 RuleName       = r.RuleName;
                 NotUsed        = !NetworkMatcher.IsRuleUsed(main.ConfigSvc.Config, r);
-                Ssid           = r.SsidDisplay + (NotUsed ? "   ⊘ " + Lang.T(!main.ConfigSvc.Config.NearbyWifiEnabled && NetworkMatcher.UsesNearby(r)
+                Ssid           = r.SsidDisplay + (NotUsed ? "   ⊘ " + Lang.T(NetworkMatcher.NearbyUnsafe(r) ? "RuleNotUsedNearbyUnsafe"
+                                                                          : !main.ConfigSvc.Config.NearbyWifiEnabled && NetworkMatcher.UsesNearby(r)
                                                                             ? "RuleNotUsedNearby" : "RuleNotUsedSimple") : "");
                 TunnelName     = string.IsNullOrEmpty(r.Tunnel) ? "" : r.Tunnel;
                 // Tunnel action: a tunnel connects; an empty tunnel disconnects, except for a DNS-only

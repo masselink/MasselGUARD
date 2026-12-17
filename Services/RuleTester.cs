@@ -41,8 +41,13 @@ namespace MasselGUARD.Services
                 notes.Add("Simple Wi-Fi mode is on: this rule is more than a plain SSID rule, so it is not used.");
             if (!cfg.NearbyWifiEnabled && NetworkMatcher.UsesNearby(rule))
                 notes.Add("Nearby Wi-Fi is off in Settings > Automation: this rule uses it, so it is not used.");
-            if (cfg.NearbyWifiEnabled && UsesNearbyNow(rule, cfg) && net.Adapters.Count > 0 && net.Adapters[0].NearbySsids == null)
-                notes.Add("The list of nearby Wi-Fi networks cannot be read (is Location on?): nearby Wi-Fi is unknown, so the rule changes nothing.");
+            if (NetworkMatcher.NearbyUnsafe(rule))
+                notes.Add("This rule is not used: anyone can broadcast a Wi-Fi name, so a nearby Wi-Fi rule may only connect a tunnel or set DNS, " +
+                          "and only with \"is nearby\" (not \"is not nearby\").");
+            if (rule.Kind == "trusted" && NetworkMatcher.HasNearbyTrustedEntries(cfg.TrustedNetworks))
+                notes.Add("nearby: entries on the trusted list are ignored: anyone can broadcast a Wi-Fi name.");
+            if (cfg.NearbyWifiEnabled && NetworkMatcher.UsesNearby(rule) && net.Adapters.Count > 0 && net.Adapters[0].NearbySsids == null)
+                notes.Add("The list of nearby Wi-Fi networks cannot be read (is Location on?): nearby Wi-Fi is unknown, so this rule does not match and the next rule or the default decides.");
             if (!DnsPolicy.IsDnsOnly(rule) && !cfg.EnableTunnels)
                 notes.Add("Tunnel automation is off (WireGuard feature disabled): the tunnel action would not run.");
             if (!string.IsNullOrEmpty(rule.DnsProfileId) && (!cfg.EnableDns || !cfg.DnsAutomationEnabled))
@@ -74,10 +79,6 @@ namespace MasselGUARD.Services
             }
             return l;
         }
-
-        private static bool UsesNearbyNow(TunnelRule rule, AppConfig cfg) =>
-            NetworkMatcher.UsesNearby(rule)
-            || (rule.Kind == "trusted" && cfg.TrustedNetworks.Any(t => NetworkMatcher.ParseTrustedEntry(t).matchBy == NetworkMatchBy.NearbySsid));
 
         /// <summary>The value a network has for a match type, for the "this network:" part of a check.</summary>
         private static string Actual(string by, NetworkIdentity a)
@@ -118,16 +119,8 @@ namespace MasselGUARD.Services
         {
             var primary = net.Primary;
             if (primary == null) return new List<RuleCheck> { new(false, "There is no connected network to test.") };
-            var state = NetworkMatcher.TrustState(cfg.TrustedNetworks, primary, cfg.NearbyWifiEnabled);
-            bool trusted = state == true;
+            bool trusted = NetworkMatcher.TrustState(cfg.TrustedNetworks, primary);
             bool needs = rule.TrustedWhenOnList;
-            if (state == null)
-                return new List<RuleCheck>
-                {
-                    new(null, $"Network tested: {Label(primary)} (the primary network)"),
-                    new(false, "No trusted entry matches and a nearby: entry cannot be checked (the nearby list cannot be read), " +
-                               "so the network may or may not be trusted: neither trusted nor untrusted rules fire"),
-                };
             return new List<RuleCheck>
             {
                 new(null, $"Network tested: {Label(primary)} (the primary network)"),
@@ -240,11 +233,7 @@ namespace MasselGUARD.Services
             if (primary == null)
                 return (false, "no connected network to judge");
 
-            var state = NetworkMatcher.TrustState(cfg.TrustedNetworks, primary, cfg.NearbyWifiEnabled);
-            if (state == null)
-                return (false, $"unknown: no trusted entry matches {Label(primary)} and a nearby: entry cannot be checked " +
-                               "(the nearby list cannot be read), so neither side fires");
-            bool trusted = state == true;
+            bool trusted = NetworkMatcher.TrustState(cfg.TrustedNetworks, primary);
             bool needsTrusted = rule.TrustedWhenOnList;
             bool met = needsTrusted ? trusted : !trusted;
 
@@ -427,9 +416,13 @@ namespace MasselGUARD.Services
             Check("nearby-off-note", Test(nRule, new AppConfig { EnableTunnels = true }, Snap(desk), monday).Notes.Any(n => n.Contains("Nearby Wi-Fi is off")));
             var nTr = new TunnelRule { Kind = "trusted", TrustedWhen = "untrusted", Tunnel = "Full" };
             var trCfg = new AppConfig { EnableTunnels = true, NearbyWifiEnabled = true, TrustedNetworks = { "nearby:OfficeWiFi" } };
+            // nearby: entries never trust (security review of #86): the untrusted rule applies, seen or unknown.
             var tUnk = Test(nTr, trCfg, Snap(desk), monday);
-            Check("nearby-trusted-unknown", !tUnk.Met && tUnk.Summary.Contains("neither side"));
-            Check("nearby-trusted-seen", !Test(nTr, trCfg, Snap(desk with { NearbySsids = new[] { "officewifi" } }), monday).Met);
+            Check("nearby-trusted-unknown-untrusted", tUnk.Met && tUnk.Notes.Any(n => n.Contains("ignored")));
+            Check("nearby-trusted-seen-untrusted", Test(nTr, trCfg, Snap(desk with { NearbySsids = new[] { "officewifi" } }), monday).Met);
+            var nDis = new TunnelRule { Kind = "network", Tunnel = "" };
+            nDis.SetConditions(new[] { new RuleCondition { By = NetworkMatchBy.NearbySsid, Value = "OfficeWiFi" } });
+            Check("nearby-disconnect-note", Test(nDis, nCfg, Snap(desk), monday).Notes.Any(n => n.Contains("not used")));
 
             return (pass, fail, failures);
         }
