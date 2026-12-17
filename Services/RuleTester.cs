@@ -252,7 +252,7 @@ namespace MasselGUARD.Services
         {
             if (id == null) return "no network";
             if (id.IsWifi) return string.IsNullOrEmpty(id.Ssid) ? $"{id.AdapterName} (Wi-Fi)" : $"Wi-Fi \"{id.Ssid}\"";
-            return $"{id.AdapterName} (wired)";
+            return id.IsMobile ? $"{id.AdapterName} (mobile broadband)" : $"{id.AdapterName} (wired)";
         }
 
         // ── Self-test (run via `MasselGUARDcli selftest`) ─────────────────────

@@ -57,7 +57,7 @@ namespace MasselGUARD.Services
         }
 
         /// <summary>"wifi" / "wi-fi" / "wireless" to "wifi"; "wired" / "ethernet" / "cable" / "lan" to "wired";
-        /// anything else to null.</summary>
+        /// "mobile" / "cellular" / "wwan" / "lte" / "5g" to "mobile"; anything else to null.</summary>
         public static string? NormalizeConnectionType(string? s)
         {
             var t = (s ?? "").Trim().ToLowerInvariant().Replace("-", "").Replace(" ", "");
@@ -65,6 +65,7 @@ namespace MasselGUARD.Services
             {
                 "wifi" or "wireless" or "wlan"          => NetworkIdentity.KindWifi,
                 "wired" or "ethernet" or "cable" or "lan" => NetworkIdentity.KindWired,
+                "mobile" or "cellular" or "wwan" or "lte" or "5g" or "mobilebroadband" => NetworkIdentity.KindMobile,
                 _                                        => null,
             };
         }
@@ -271,11 +272,11 @@ namespace MasselGUARD.Services
         }
 
         /// <summary>Label a network gets in the history/chart: the SSID for Wi-Fi, the DNS suffix for a
-        /// wired network, and the adapter name when neither exists.</summary>
+        /// wired or mobile network, and the adapter name when neither exists.</summary>
         public static string HistoryLabel(NetworkIdentity id)
         {
             if (id.IsWifi && !string.IsNullOrEmpty(id.Ssid)) return id.Ssid!;
-            if (id.IsWired && !string.IsNullOrEmpty(id.DnsSuffix)) return id.DnsSuffix!;
+            if (!id.IsWifi && !string.IsNullOrEmpty(id.DnsSuffix)) return id.DnsSuffix!;
             return id.AdapterName;
         }
 
@@ -291,6 +292,11 @@ namespace MasselGUARD.Services
             if (id.IsWifi && !string.IsNullOrEmpty(id.Ssid))
             { list.Add(new RuleCondition { By = NetworkMatchBy.Ssid, Value = id.Ssid! }); return list; }
             if (simpleMode) return list;
+
+            // Mobile broadband: the carrier's addresses and suffix change, so the connection type is the
+            // one stable thing to match on (#82).
+            if (id.IsMobile)
+            { list.Add(new RuleCondition { By = NetworkMatchBy.ConnectionType, Value = NetworkIdentity.KindMobile }); return list; }
 
             if (!string.IsNullOrEmpty(id.DnsSuffix))
                 list.Add(new RuleCondition { By = NetworkMatchBy.DnsSuffix, Value = id.DnsSuffix! });
@@ -318,7 +324,7 @@ namespace MasselGUARD.Services
 
         /// <summary>Marks exactly one adapter as primary (none when the list is empty). Modes:
         /// <c>windows</c> = adapters that have a default route first, then lowest route metric, wired before
-        /// Wi-Fi on a tie; <c>wired</c> / <c>wifi</c> = that kind first, then the same rules.
+        /// Wi-Fi before mobile broadband on a tie; <c>wired</c> / <c>wifi</c> = that kind first, then the same rules.
         /// Unknown modes behave as <c>windows</c>.</summary>
         public static IReadOnlyList<NetworkIdentity> SelectPrimary(
             IReadOnlyList<NetworkIdentity> adapters, string? mode)
@@ -336,7 +342,7 @@ namespace MasselGUARD.Services
                 .OrderBy(KindPref)
                 .ThenBy(a => a.RouteMetric == int.MaxValue ? 1 : 0)   // has a default route
                 .ThenBy(a => a.RouteMetric)
-                .ThenBy(a => a.IsWired ? 0 : 1)                       // wired wins a tie
+                .ThenBy(a => a.IsWired ? 0 : a.IsWifi ? 1 : 2)        // wired, then Wi-Fi, then mobile on a tie
                 .ThenBy(a => a.AdapterId, StringComparer.Ordinal)     // deterministic
                 .First();
 
@@ -440,6 +446,26 @@ namespace MasselGUARD.Services
             Eq("conntype-normalize-bad",       NormalizeConnectionType("x"), (string?)null);
             Eq("conntype-values",              string.Join(",", ValuesFor(office, NetworkMatchBy.ConnectionType)), "wired");
             Check("conntype-known",            NetworkMatchBy.IsKnown("conntype"));
+
+            // 3a'. Mobile broadband (#82): its own kind, matched by connection type only.
+            var lte = Id("mobile", "wwan", subnets: new[] { "100.64.12.0/24" }, metric: 40);
+            Check("conntype-mobile-matches",    Matches(NetworkMatchBy.ConnectionType, "mobile", lte));
+            Check("conntype-mobile-not-wifi",   !Matches(NetworkMatchBy.ConnectionType, "mobile", cafe) && !Matches(NetworkMatchBy.ConnectionType, "wired", lte));
+            Eq("conntype-normalize-lte",        NormalizeConnectionType("LTE"), "mobile");
+            Eq("conntype-normalize-cellular",   NormalizeConnectionType("Cellular"), "mobile");
+            Check("mobile-not-trusted-by-ssid", !IsTrusted(new[] { "Cafe-Free", "Home" }, lte));
+            Eq("mobile-history-label",          HistoryLabel(lte), "wwan");
+            Eq("mobile-history-label-suffix",   HistoryLabel(Id("mobile", "wwan", suffix: "carrier.net")), "carrier.net");
+            var sugLte = SuggestConditions(lte, false);
+            Check("sug-mobile-conntype",        sugLte.Count == 1 && sugLte[0].By == NetworkMatchBy.ConnectionType && sugLte[0].Value == "mobile");
+            Check("sug-mobile-simple-none",     SuggestConditions(lte, true).Count == 0);
+            // Primary: on a metric tie wired, then Wi-Fi, then mobile; "windows" mode follows the metric.
+            var tieWifi = Id("wifi", "wlan2", ssid: "X", metric: 40);
+            Eq("primary-tie-wifi-over-mobile",  SelectPrimary(new[] { lte, tieWifi }, PrimaryNetworkModes.Windows).Single(a => a.IsPrimary).AdapterId, "wlan2");
+            Eq("primary-mobile-lower-metric",   SelectPrimary(new[] { lte, cafe }, PrimaryNetworkModes.Windows).Single(a => a.IsPrimary).AdapterId, "wwan");
+            Eq("primary-wifi-mode-over-mobile", SelectPrimary(new[] { lte, cafe }, PrimaryNetworkModes.Wifi).Single(a => a.IsPrimary).AdapterId, "wlan");
+            Check("mobile-kind-helpers",        lte.IsMobile && !lte.IsWired && !lte.IsWifi
+                                                && NetworkIdentity.KindIcon("mobile") == "📱" && NetworkIdentity.KindLangKey("mobile") == "DiagKindMobile");
 
             // 3a'. The device itself: adapter name (exact), description (contains), own MAC (exact).
             var dock = office with { AdapterDescription = "Realtek USB GbE Family Controller", AdapterMac = "00:e0:4c:68:01:2a" };

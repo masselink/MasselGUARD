@@ -278,6 +278,22 @@ namespace MasselGUARD.Services
             Check("simple-mode-dns-skips-advanced", DnsPolicy.Evaluate(new AppConfig { DnsAutomationEnabled = true, SimpleWifiMode = true,
                 Rules = { new TunnelRule { Kind = "network", MatchBy = "dnssuffix", MatchValue = "corp.example.com", DnsProfileId = "x" } } }, swWifi, now).Action == DnsPolicy.DnsActionKind.None);
 
+            // 2c. Mobile broadband (#82) is a network: untrusted, so the "untrusted -> VPN" rule and the
+            //     default action apply to it, and a connection-type rule can name it.
+            var lte = Id("mobile", "wwan", subnets: new[] { "100.64.12.0/24" });
+            var mob = Cfg();
+            mob.TrustedNetworks.Add("Home");
+            mob.Rules.Add(new TunnelRule { Kind = "trusted", TrustedWhen = "untrusted", Tunnel = "Full" });
+            Eq("mobile-untrusted-rule-fires", engine.EvaluateNetwork(mob, lte).TunnelName, "Full");
+            var mobDef = Cfg(); mobDef.DefaultAction = "activate"; mobDef.DefaultTunnel = "Def";
+            Eq("mobile-default-action", engine.EvaluateNetwork(mobDef, lte).TunnelName, "Def");
+            var mobType = Cfg();
+            var rMob = new TunnelRule { Kind = "network", Tunnel = "Cell" };
+            rMob.SetConditions(new[] { new RuleCondition { By = NetworkMatchBy.ConnectionType, Value = "mobile" } });
+            mobType.Rules.Add(rMob);
+            Eq("mobile-conntype-rule", engine.EvaluateNetwork(mobType, lte).TunnelName, "Cell");
+            Check("mobile-conntype-not-wired", engine.EvaluateNetwork(mobType, eth).TunnelName != "Cell");
+
             // 3. Gateway MAC vs SSID: no match-type ranking - whichever row is higher wins.
             var prio = Cfg();
             var ruleSsid = new TunnelRule { Kind = "network", Ssid = "Guest", Tunnel = "Full-VPN" };

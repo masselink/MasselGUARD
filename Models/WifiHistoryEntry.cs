@@ -38,5 +38,8 @@ namespace MasselGUARD.Models
 
         [JsonIgnore]
         public bool IsWired => string.Equals(Kind, NetworkIdentity.KindWired, StringComparison.OrdinalIgnoreCase);
+
+        [JsonIgnore]
+        public bool IsMobile => string.Equals(Kind, NetworkIdentity.KindMobile, StringComparison.OrdinalIgnoreCase);
     }
 }

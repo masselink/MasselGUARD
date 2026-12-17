@@ -140,7 +140,7 @@ namespace MasselGUARD.Views
 
             foreach (var a in net.Adapters.OrderByDescending(x => x.IsPrimary).ThenBy(x => x.AdapterName, StringComparer.OrdinalIgnoreCase))
             {
-                Txt kind = a.IsWifi ? L("DiagKindWifi") : L("DiagKindWired");
+                Txt kind = L(NetworkIdentity.KindLangKey(a.Kind));
                 Txt tag  = a.IsPrimary ? L("DiagPrimaryTag") : "";
                 var title = new Txt(
                     $"{a.AdapterName}  ·  {kind.Ui}" + (a.IsPrimary ? $"  ·  {tag.Ui}" : ""),

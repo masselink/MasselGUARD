@@ -444,7 +444,9 @@ namespace MasselGUARD.Views
             row.TypeBox = new ComboBox { Margin = new Thickness(0, 0, 6, 0) };
             row.TypeBox.Items.Add(new ComboBoxItem { Content = Lang.T("DiagKindWifi"),  Tag = NetworkIdentity.KindWifi });
             row.TypeBox.Items.Add(new ComboBoxItem { Content = Lang.T("DiagKindWired"), Tag = NetworkIdentity.KindWired });
-            row.TypeBox.SelectedIndex = startType && NetworkMatcher.NormalizeConnectionType(init?.Value) == NetworkIdentity.KindWired ? 1 : 0;
+            row.TypeBox.Items.Add(new ComboBoxItem { Content = Lang.T("DiagKindMobile"), Tag = NetworkIdentity.KindMobile });
+            var startKind = startType ? NetworkMatcher.NormalizeConnectionType(init?.Value) : null;
+            row.TypeBox.SelectedIndex = startKind == NetworkIdentity.KindWired ? 1 : startKind == NetworkIdentity.KindMobile ? 2 : 0;
 
             row.FetchBtn = new Button
             {

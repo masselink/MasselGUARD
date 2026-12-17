@@ -33,8 +33,8 @@ namespace MasselGUARD.Services
 
     /// <summary>
     /// 4.0.0 route/IP-based split. Computes an effective <c>AllowedIPs</c> from the config's base
-    /// list + the split ranges (<see cref="CidrMath"/>) and patches it into the <c>[Peer]</c>
-    /// section via <see cref="Cli.WireGuardConf.Patch"/>. wireguard-NT does all route programming.
+    /// list + the split ranges (<see cref="CidrMath"/>) and writes it back into EVERY <c>[Peer]</c>
+    /// section, each peer from its own ranges (issue #83). wireguard-NT does all route programming.
     /// </summary>
     public sealed class RouteBasedBackend : ISplitTunnelBackend
     {
@@ -47,18 +47,62 @@ namespace MasselGUARD.Services
             if (plaintextConf == null) return plaintextConf!;
             if (split == null || !split.HasRouteSplit) return plaintextConf;
 
-            // Base AllowedIPs = the first [Peer]'s current value (empty if none present -
-            // CidrMath treats a wholly-empty base as a full tunnel for exclude mode).
-            var m       = AllowedIpsLine.Match(plaintextConf);
-            var baseIps = m.Success ? m.Groups[1].Value : "";
+            // No AllowedIPs line anywhere: compute from an empty base (CidrMath treats that as a
+            // full tunnel in exclude mode) and let Patch add the line to the [Peer] section.
+            if (!AllowedIpsLine.IsMatch(plaintextConf))
+            {
+                var fromEmpty = CidrMath.ComputeEffectiveAllowedIPs("", split.Mode, split.Ranges);
+                if (string.IsNullOrEmpty(fromEmpty)) return plaintextConf;
+                return Cli.WireGuardConf.Patch(plaintextConf,
+                    new Dictionary<string, string> { ["AllowedIPs"] = fromEmpty });
+            }
 
-            var effective = CidrMath.ComputeEffectiveAllowedIPs(baseIps, split.Mode, split.Ranges);
+            return RewritePerPeer(plaintextConf, split);
+        }
 
-            // No base line and nothing computed → leave the config untouched.
-            if (!m.Success && string.IsNullOrEmpty(effective)) return plaintextConf;
+        /// <summary>Applies the split to EVERY [Peer] section on its own (issue #83): each peer's
+        /// AllowedIPs (all its AllowedIPs lines together, since WireGuard adds them up) is run through
+        /// <see cref="CidrMath.ComputeEffectiveAllowedIPs"/> and written back on that peer's first
+        /// AllowedIPs line; its further AllowedIPs lines are dropped. A peer without an AllowedIPs line
+        /// routes nothing and is left alone. Line endings are kept.</summary>
+        private static string RewritePerPeer(string conf, SplitConfig split)
+        {
+            var lines = new List<string>(conf.Split('\n'));
 
-            return Cli.WireGuardConf.Patch(plaintextConf,
-                new Dictionary<string, string> { ["AllowedIPs"] = effective });
+            // Group the AllowedIPs line indexes by section: a new group starts at every [Peer] header.
+            var groups  = new List<List<int>>();
+            List<int>? current = null;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                var t = lines[i].Trim();
+                if (t.StartsWith("[", StringComparison.Ordinal))
+                {
+                    current = t.Equals("[Peer]", StringComparison.OrdinalIgnoreCase) ? new List<int>() : null;
+                    if (current != null) groups.Add(current);
+                    continue;
+                }
+                if (current != null && AllowedIpsLine.IsMatch(lines[i])) current.Add(i);
+            }
+
+            var drop = new HashSet<int>();
+            foreach (var idx in groups)
+            {
+                if (idx.Count == 0) continue;
+                var values = new List<string>();
+                foreach (var i in idx)
+                {
+                    var v = AllowedIpsLine.Match(lines[i]).Groups[1].Value.Trim();
+                    if (v.Length > 0) values.Add(v);
+                }
+                var effective = CidrMath.ComputeEffectiveAllowedIPs(string.Join(", ", values), split.Mode, split.Ranges);
+                var eol = lines[idx[0]].EndsWith("\r", StringComparison.Ordinal) ? "\r" : "";
+                lines[idx[0]] = $"AllowedIPs = {effective}{eol}";
+                for (int k = 1; k < idx.Count; k++) drop.Add(idx[k]);
+            }
+
+            var outLines = new List<string>(lines.Count);
+            for (int i = 0; i < lines.Count; i++) if (!drop.Contains(i)) outLines.Add(lines[i]);
+            return string.Join("\n", outLines);
         }
 
         public IReadOnlyList<string> KillSwitchBypassRanges(SplitConfig split)
@@ -135,6 +179,53 @@ namespace MasselGUARD.Services
             var comOut = backend.ApplyToConfig(commented, excCfg);
             Check("backend-inline-comment-exclude", AllowedOf(comOut).Contains("11.0.0.0/8") && AllowedOf(comOut).Contains("::/0"),
                   AllowedOf(comOut));
+
+            // Multi-peer (#83): every peer gets the split, each from its own AllowedIPs.
+            const string multi =
+                "[Interface]\n" +
+                "PrivateKey = ABC\n" +
+                "Address = 10.9.0.2/32\n\n" +
+                "[Peer]\n" +
+                "PublicKey = P1\n" +
+                "AllowedIPs = 0.0.0.0/0\n\n" +
+                "[Peer]\n" +
+                "PublicKey = P2\n" +
+                "AllowedIPs = 10.0.0.0/8, 192.168.50.0/24\n";
+            List<string> AllAllowed(string c)
+            {
+                var list = new List<string>();
+                foreach (Match mm in AllowedIpsLine.Matches(c)) list.Add(mm.Groups[1].Value.Trim());
+                return list;
+            }
+            var mExc = AllAllowed(backend.ApplyToConfig(multi,
+                new SplitConfig { Mode = "exclude", Ranges = new[] { "10.20.0.0/16" } }));
+            Check("multi-exclude-two-lines", mExc.Count == 2, string.Join(" | ", mExc));
+            Check("multi-exclude-peer1", mExc.Count == 2 && !mExc[0].Contains("10.0.0.0/8") && mExc[0].Contains("11.0.0.0/8")
+                  && !mExc[0].Contains("10.20.0.0"), mExc.Count > 0 ? mExc[0] : null);
+            Check("multi-exclude-peer2", mExc.Count == 2 && !mExc[1].Contains("10.0.0.0/8") && mExc[1].Contains("10.0.0.0/12")
+                  && mExc[1].Contains("192.168.50.0/24") && !mExc[1].Contains("0.0.0.0/0"), mExc.Count > 1 ? mExc[1] : null);
+            var mInc = AllAllowed(backend.ApplyToConfig(multi,
+                new SplitConfig { Mode = "include", Ranges = new[] { "192.168.50.0/24" } }));
+            Check("multi-include-peer1", mInc.Count == 2 && mInc[0] == "192.168.50.0/24", mInc.Count > 0 ? mInc[0] : null);
+            Check("multi-include-peer2", mInc.Count == 2 && mInc[1] == "192.168.50.0/24", mInc.Count > 1 ? mInc[1] : null);
+
+            // One peer with two AllowedIPs lines: WireGuard adds them up, so they are merged into the first line.
+            const string twoLines =
+                "[Interface]\r\nPrivateKey = ABC\r\n\r\n[Peer]\r\nPublicKey = P1\r\n" +
+                "AllowedIPs = 10.0.0.0/8\r\nAllowedIPs = 172.16.0.0/12\r\nEndpoint = 1.2.3.4:51820\r\n";
+            var tlOut = backend.ApplyToConfig(twoLines,
+                new SplitConfig { Mode = "exclude", Ranges = new[] { "10.0.0.0/9" } });
+            var tl = AllAllowed(tlOut);
+            Check("twolines-merged", tl.Count == 1 && tl[0].Contains("10.128.0.0/9") && tl[0].Contains("172.16.0.0/12"),
+                  string.Join(" | ", tl));
+            Check("twolines-keeps-crlf", tlOut.Contains("AllowedIPs = 10.128.0.0/9, 172.16.0.0/12\r\nEndpoint = 1.2.3.4:51820\r\n"), tlOut);
+
+            // No AllowedIPs line at all: exclude carves from a full tunnel and the line is added.
+            const string noLine = "[Interface]\nPrivateKey = ABC\n\n[Peer]\nPublicKey = P1\n";
+            var nl = AllAllowed(backend.ApplyToConfig(noLine,
+                new SplitConfig { Mode = "exclude", Ranges = new[] { "10.0.0.0/8" } }));
+            Check("noline-added", nl.Count == 1 && nl[0].Contains("11.0.0.0/8") && nl[0].Contains("::/0"),
+                  string.Join(" | ", nl));
 
             // bypass ranges: excludes only in exclude mode
             Check("backend-bypass-exclude", backend.KillSwitchBypassRanges(excCfg).Count == 1);

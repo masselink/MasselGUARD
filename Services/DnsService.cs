@@ -59,6 +59,14 @@ namespace MasselGUARD.Services
             _state     = Load();
         }
 
+        // ── Test seams (selftest only; null in the app) ───────────────────────────
+        // They replace the three things that touch the real machine: netsh, the adapter alias
+        // lookup and the registry read of the current static DNS. With NetshOverride set, the
+        // ipconfig flush is skipped too.
+        internal Func<string[], bool>?     NetshOverride      { get; init; }
+        internal Func<Guid, string?>?      AliasOverride      { get; init; }
+        internal Func<Guid, bool, string?>? StaticDnsOverride { get; init; }
+
         /// <summary>The interfaces that currently carry a MasselGUARD override.</summary>
         public IEnumerable<Guid> OverriddenGuids
         {
@@ -86,7 +94,7 @@ namespace MasselGUARD.Services
         /// Snapshots the original DNS first (once). Returns true on success.</summary>
         public bool ApplyProfile(Guid interfaceGuid, DnsProfile profile, string addressFamilies)
         {
-            var alias = AliasFor(interfaceGuid);
+            var alias = Alias(interfaceGuid);
             if (alias == null) { _log?.Warn($"DNS: no active interface for {interfaceGuid}"); return false; }
 
             bool wantDoh = profile.IsEncrypted;
@@ -122,7 +130,8 @@ namespace MasselGUARD.Services
                 if (v4) ok &= SetStatic(alias, "ipv4", profile.V4Primary, profile.V4Secondary);
                 if (v6) ok &= SetStatic(alias, "ipv6", profile.V6Primary, profile.V6Secondary);
                 Flush();
-                _log?.Info($"DNS: applied '{profile.Name}' to {alias} ({addressFamilies}{(wantDoh ? ", DoH" : "")}).");
+                if (ok) _log?.Info($"DNS: applied '{profile.Name}' to {alias} ({addressFamilies}{(wantDoh ? ", DoH" : "")}).");
+                else    _log?.Warn($"DNS: could not apply '{profile.Name}' to {alias} ({addressFamilies}{(wantDoh ? ", DoH" : "")}) (netsh error in the log).");
                 return ok;
             }
         }
@@ -131,7 +140,7 @@ namespace MasselGUARD.Services
         /// Snapshots the original DNS first (once), so a later <see cref="Restore"/> still works.</summary>
         public bool SetAutomatic(Guid interfaceGuid, string addressFamilies)
         {
-            var alias = AliasFor(interfaceGuid);
+            var alias = Alias(interfaceGuid);
             if (alias == null) { _log?.Warn($"DNS: no active interface for {interfaceGuid}"); return false; }
 
             bool v4 = addressFamilies != "v6";
@@ -143,13 +152,17 @@ namespace MasselGUARD.Services
                 if (v4) ok &= SetDhcp(alias, "ipv4");
                 if (v6) ok &= SetDhcp(alias, "ipv6");
                 Flush();
-                _log?.Info($"DNS: set {alias} to automatic (DHCP).");
+                if (ok) _log?.Info($"DNS: set {alias} to automatic (DHCP).");
+                else    _log?.Warn($"DNS: could not set {alias} to automatic (DHCP) (netsh error in the log).");
                 return ok;
             }
         }
 
         /// <summary>Restore the interface to its captured pre-override settings and forget it.
-        /// A no-op (returns true) when nothing was overridden.</summary>
+        /// A no-op (returns true) when nothing was overridden. When the restore fails (typically an
+        /// unplugged USB or dock adapter that netsh cannot reach) the saved settings are KEPT, so
+        /// <see cref="HasOverride"/> stays true and the next attempt (the adapter coming back, the
+        /// next start, the exit path) tries again (issue #77).</summary>
         public bool Restore(Guid interfaceGuid)
         {
             lock (_lock)
@@ -157,14 +170,19 @@ namespace MasselGUARD.Services
                 var key = Key(interfaceGuid);
                 if (!_state.TryGetValue(key, out var snap)) return true;
 
-                var alias = AliasFor(interfaceGuid) ?? snap.Alias;
+                var alias = Alias(interfaceGuid) ?? snap.Alias;
                 bool ok = RestoreFamily(alias, "ipv4", snap.V4Static)
                         & RestoreFamily(alias, "ipv6", snap.V6Static);
+                Flush();
+                if (!ok)
+                {
+                    _log?.Warn($"DNS: could not restore {alias} yet (adapter not present?) - keeping its saved settings to try again.");
+                    return false;
+                }
                 _state.Remove(key);
                 Save();
-                Flush();
                 _log?.Info($"DNS: restored {alias} to its previous settings.");
-                return ok;
+                return true;
             }
         }
 
@@ -186,8 +204,8 @@ namespace MasselGUARD.Services
             if (_state.ContainsKey(key)) return;   // keep the ORIGINAL - never overwrite with our own override
             _state[key] = new DnsSnapshot
             {
-                V4Static    = ReadStaticNameServer(guid, ipv6: false),
-                V6Static    = ReadStaticNameServer(guid, ipv6: true),
+                V4Static    = StaticDnsOverride != null ? StaticDnsOverride(guid, false) : ReadStaticNameServer(guid, ipv6: false),
+                V6Static    = StaticDnsOverride != null ? StaticDnsOverride(guid, true)  : ReadStaticNameServer(guid, ipv6: true),
                 Alias       = alias,
                 CapturedUtc = DateTime.UtcNow,
             };
@@ -257,37 +275,35 @@ namespace MasselGUARD.Services
                      $"udpfallback={(strict ? "no" : "yes")}");
         }
 
+        private const int NetshTimeoutMs = 5000;
+
         private bool RunNetsh(params string[] args) => RunNetsh(false, args);
 
         private bool RunNetsh(bool allowFailure, params string[] args)
         {
+            if (NetshOverride != null) return NetshOverride(args);
             try
             {
                 // Full System32 path so an elevated process can't pick up a planted netsh.exe.
                 var netsh = Path.Combine(Environment.SystemDirectory, "netsh.exe");
                 if (!File.Exists(netsh)) { _log?.Warn("DNS: netsh.exe not found."); return false; }
 
-                var psi = new ProcessStartInfo
-                {
-                    FileName               = netsh,
-                    CreateNoWindow         = true,
-                    UseShellExecute        = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError  = true,
-                    WindowStyle            = ProcessWindowStyle.Hidden,
-                };
+                var psi = new ProcessStartInfo { FileName = netsh };
                 foreach (var a in args) psi.ArgumentList.Add(a);   // ArgumentList quotes spaces (aliases) for us
 
-                using var p = Process.Start(psi);
-                if (p == null) return false;
-                string err = p.StandardError.ReadToEnd();
-                p.StandardOutput.ReadToEnd();
-                if (!p.WaitForExit(5000)) { try { p.Kill(); } catch { } _log?.Warn("DNS: netsh timed out."); return false; }
+                // Both pipes are read asynchronously and the timeout really applies (issue #77).
+                var r = ProcessCapture.Run(psi, NetshTimeoutMs);
+                if (!r.Started) { _log?.Warn($"DNS: netsh did not start - {r.StdErr}"); return false; }
+                if (r.TimedOut) { _log?.Warn($"DNS: netsh {string.Join(' ', args)} timed out after {NetshTimeoutMs / 1000} s."); return false; }
 
-                if (p.ExitCode != 0)
+                if (r.ExitCode != 0)
                 {
                     if (!allowFailure)
-                        _log?.Warn($"DNS: netsh {string.Join(' ', args)} → exit {p.ExitCode} {err.Trim()}");
+                    {
+                        // netsh writes most errors to stdout, not stderr.
+                        var msg = (r.StdErr.Trim().Length > 0 ? r.StdErr : r.StdOut).Trim();
+                        _log?.Warn($"DNS: netsh {string.Join(' ', args)} → exit {r.ExitCode} {msg}");
+                    }
                     return false;
                 }
                 return true;
@@ -302,21 +318,12 @@ namespace MasselGUARD.Services
         /// <summary>Best-effort DNS cache flush so already-resolved (old-resolver) entries drop.</summary>
         private void Flush()
         {
+            if (NetshOverride != null) return;
             try
             {
                 var ipconfig = Path.Combine(Environment.SystemDirectory, "ipconfig.exe");
                 if (!File.Exists(ipconfig)) return;
-                using var p = Process.Start(new ProcessStartInfo
-                {
-                    FileName               = ipconfig,
-                    Arguments              = "/flushdns",
-                    CreateNoWindow         = true,
-                    UseShellExecute        = false,
-                    WindowStyle            = ProcessWindowStyle.Hidden,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError  = true,
-                });
-                p?.WaitForExit(3000);
+                ProcessCapture.Run(new ProcessStartInfo { FileName = ipconfig, Arguments = "/flushdns" }, 3000);
             }
             catch { /* flushing is a nicety; the DNS change is what matters */ }
         }
@@ -324,6 +331,8 @@ namespace MasselGUARD.Services
         // ── Interface + state helpers ──────────────────────────────────────────────
 
         private static string Key(Guid g) => g.ToString("B").ToUpperInvariant();
+
+        private string? Alias(Guid guid) => AliasOverride != null ? AliasOverride(guid) : AliasFor(guid);
 
         /// <summary>Maps an adapter GUID to its friendly alias (what netsh's name= wants).</summary>
         private static string? AliasFor(Guid guid)
@@ -355,6 +364,87 @@ namespace MasselGUARD.Services
                 File.WriteAllText(_statePath, JsonSerializer.Serialize(_state, JsonOpts));
             }
             catch (Exception ex) { _log?.Warn($"DNS: could not persist state - {ex.Message}"); }
+        }
+
+        // ── Self-test (run via `MasselGUARDcli selftest`) ────────────────────────
+
+        /// <summary>Snapshot/restore bookkeeping with a fake netsh (issue #77): a failed restore keeps the
+        /// saved settings (in memory and on disk) and a later restore can still finish the job; a failed
+        /// apply is logged as a warning, not as "applied". Never touches the real adapters.</summary>
+        public static (int passed, int failed, List<string> failures) RunSelfTest()
+        {
+            int passed = 0, failed = 0;
+            var failures = new List<string>();
+            void Check(string label, bool ok, string? detail = null)
+            {
+                if (ok) passed++;
+                else { failed++; failures.Add(detail == null ? label : $"{label}: {detail}"); }
+            }
+
+            var dir = Path.Combine(Path.GetTempPath(), "mg-dns-selftest-" + Guid.NewGuid().ToString("N"));
+            var statePath = Path.Combine(dir, "dns_state.json");
+            try
+            {
+                var g = Guid.Parse("{11111111-2222-3333-4444-555555555555}");
+                bool netshWorks = true;
+                bool present    = true;
+                var calls = new List<string>();
+                var log = new LogService();
+                log.SetLevel("debug");
+
+                DnsService Make() => new DnsService(log, statePath)
+                {
+                    NetshOverride     = a => { calls.Add(string.Join(' ', a)); return netshWorks; },
+                    AliasOverride     = _ => present ? "Dock Ethernet" : null,
+                    StaticDnsOverride = (_, v6) => v6 ? null : "192.168.1.53",
+                };
+                var dns = Make();
+                var profile = new DnsProfile { Name = "Quad9", V4Primary = "9.9.9.9", V4Secondary = "149.112.112.112" };
+
+                bool LastIs(LogLevel level, string contains) =>
+                    log.Entries.LastOrDefault() is { } e && e.Level == level && e.Message.Contains(contains, StringComparison.Ordinal);
+
+                // Apply works: snapshot taken, logged as applied.
+                Check("apply-ok",         dns.ApplyProfile(g, profile, "v4"));
+                Check("apply-ok-logged",  LastIs(LogLevel.Info, "applied 'Quad9'"), log.Entries.LastOrDefault()?.Message);
+                Check("apply-snapshot",   dns.HasOverride(g) && File.Exists(statePath));
+
+                // Apply fails: a warning, not "applied".
+                netshWorks = false;
+                Check("apply-fail-false", !dns.ApplyProfile(g, profile, "v4"));
+                Check("apply-fail-warn",  LastIs(LogLevel.Warn, "could not apply 'Quad9'"), log.Entries.LastOrDefault()?.Message);
+                Check("auto-fail-warn",   !dns.SetAutomatic(g, "v4") && LastIs(LogLevel.Warn, "could not set"), log.Entries.LastOrDefault()?.Message);
+
+                // Adapter unplugged: the restore fails and the saved settings stay (memory + disk).
+                present = false;
+                calls.Clear();
+                Check("restore-fail-false",       !dns.Restore(g));
+                Check("restore-fail-uses-saved-alias", calls.Count > 0 && calls[0].Contains("name=Dock Ethernet"), calls.FirstOrDefault());
+                Check("restore-fail-keeps-state", dns.HasOverride(g) && dns.OverrideCount == 1);
+                Check("restore-fail-keeps-file",  File.Exists(statePath));
+                Check("restore-fail-warn",        LastIs(LogLevel.Warn, "could not restore"), log.Entries.LastOrDefault()?.Message);
+
+                // A new instance (the next start) still knows about the override.
+                var dns2 = Make();
+                Check("restore-fail-survives-restart", dns2.HasOverride(g));
+
+                // Adapter back: the restore puts back the ORIGINAL static server and forgets the snapshot.
+                present = true; netshWorks = true;
+                calls.Clear();
+                Check("restore-ok-true",       dns2.Restore(g));
+                Check("restore-ok-original",   calls.Any(c => c.Contains("ipv4") && c.Contains("static") && c.Contains("192.168.1.53")), string.Join(" | ", calls));
+                Check("restore-ok-v6-dhcp",    calls.Any(c => c.Contains("ipv6") && c.EndsWith("dhcp", StringComparison.Ordinal)), string.Join(" | ", calls));
+                Check("restore-ok-forgotten",  !dns2.HasOverride(g) && dns2.OverrideCount == 0);
+                Check("restore-ok-file-gone",  !File.Exists(statePath));
+                Check("restore-ok-info",       LastIs(LogLevel.Info, "restored Dock Ethernet"), log.Entries.LastOrDefault()?.Message);
+                Check("restore-none-noop",     dns2.Restore(g));
+            }
+            catch (Exception ex) { Check("no-exception", false, ex.Message); }
+            finally
+            {
+                try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+            }
+            return (passed, failed, failures);
         }
     }
 }

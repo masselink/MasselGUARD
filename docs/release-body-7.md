@@ -36,6 +36,12 @@ When a tunnel with a host name endpoint stops answering, for example after movin
 - **Updates are unpacked in a protected folder**, no longer in `%TEMP%` (#71).
 - How to report a security problem privately: [SECURITY.md](SECURITY.md) (#69).
 
+**Other fixes**
+- **Mobile broadband (LTE/5G) counts as a network**, so "untrusted network" rules and the default action apply on mobile data (#82).
+- **A trusted router MAC no longer carries over** to the next network with the same router address (#74).
+- **DNS on an unplugged adapter is restored when it comes back** instead of being forgotten; failed DNS changes are logged as warnings (#77).
+- **Split tunneling applies to every peer** of a multi-peer config, not only the first (#83).
+
 ## Upgrading
 - **Using pre/post scripts without the background service?** Open each tunnel that has scripts and save it once, or its scripts are skipped. A script that finds its own folder through `%~dp0` should use `%MASSELGUARD_SCRIPT_DIR%`.
 - Download the zip for your PC (`x64` or `arm64`), or update from inside the app.

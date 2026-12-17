@@ -398,7 +398,7 @@ namespace MasselGUARD.ViewModels
                                   || (dnsResult != null && dnsResult.Action != DnsPolicy.DnsActionKind.None);
             if (mode == "nomatch" && automationApplied) return;
 
-            string icon = primary.IsWired ? "🔌" : "📶";
+            string icon = NetworkIdentity.KindIcon(primary.Kind);
             var lines = new List<string>();
             if (primary.IsOpen) lines.Add("⚠ " + Lang.T("ToastNetOpen"));
 

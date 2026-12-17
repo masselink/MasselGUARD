@@ -48,6 +48,8 @@
     <Compile Include="..\Services\PrivilegedRpc.cs" />
     <Compile Include="..\Services\DnsHoldKeeper.cs" />
     <Compile Include="..\Services\DnsProbe.cs" />
+    <Compile Include="..\Services\DnsService.cs" />
+    <Compile Include="..\Services\ProcessCapture.cs" />
     <Compile Include="..\Services\TunnelStore.cs" />
     <Compile Include="..\Services\AutostartRunKey.cs" />
     <Compile Include="..\Services\BypassPlan.cs" />

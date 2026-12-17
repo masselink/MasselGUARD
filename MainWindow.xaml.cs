@@ -2255,15 +2255,15 @@ namespace MasselGUARD
             ApplyWifiState(ssid, isOpen);
         }
 
-        /// <summary>The network the footer shows: the PRIMARY network (a wired network shows its DNS suffix
-        /// or adapter name), else the associated Wi-Fi SSID. Null when neither exists.</summary>
-        private (bool wired, string label)? FooterNetwork()
+        /// <summary>The network the footer shows: the PRIMARY network (a wired or mobile broadband network shows
+        /// its DNS suffix or adapter name), else the associated Wi-Fi SSID. Null when neither exists.</summary>
+        private (string kind, string label)? FooterNetwork()
         {
             var primary = _vm.CurrentNetwork.Primary;
-            if (primary is { IsWired: true })
-                return (true, NetworkMatcher.HistoryLabel(primary));
+            if (primary is { IsWired: true } or { IsMobile: true })
+                return (primary.Kind, NetworkMatcher.HistoryLabel(primary));
             var ssid = WifiSvc.CurrentSsid;
-            return string.IsNullOrEmpty(ssid) ? null : (false, ssid);
+            return string.IsNullOrEmpty(ssid) ? null : (NetworkIdentity.KindWifi, ssid);
         }
 
         private void UpdateWifiLabel(string? ssid)
@@ -2272,9 +2272,11 @@ namespace MasselGUARD
             WifiLabel.Text = net?.label ?? Lang.T("StatusNoWifi");
             if (WifiLabelPrefix != null)
             {
-                bool wired = net?.wired == true;
-                WifiLabelPrefix.Text    = Lang.T(wired ? "StatusWired" : "StatusWifi");
-                WifiLabelPrefix.ToolTip = Lang.T(wired ? "MainWiredTip" : "MainWifiTip");
+                var kind = net?.kind;
+                WifiLabelPrefix.Text    = Lang.T(kind == NetworkIdentity.KindWired ? "StatusWired"
+                                               : kind == NetworkIdentity.KindMobile ? "StatusMobile" : "StatusWifi");
+                WifiLabelPrefix.ToolTip = Lang.T(kind == NetworkIdentity.KindWired ? "MainWiredTip"
+                                               : kind == NetworkIdentity.KindMobile ? "MainMobileTip" : "MainWifiTip");
             }
             UpdateStatusBarCentre(); // keeps footer WiFi label in sync
         }
@@ -3581,10 +3583,10 @@ namespace MasselGUARD
             foreach (var net in nets)
             {
                 var id = net;
-                entries.Add(Views.FetchEntry.Header((id.IsWired ? "🔌 " : "📶 ") + NetworkMatcher.HistoryLabel(id)));
+                entries.Add(Views.FetchEntry.Header(NetworkIdentity.KindIcon(id.Kind) + " " + NetworkMatcher.HistoryLabel(id)));
                 if (NetworkMatcher.SuggestConditions(id, cfg.SimpleWifiMode).Count == 0)
                 {
-                    entries.Add(Views.FetchEntry.Section(Lang.T(cfg.SimpleWifiMode && id.IsWired ? "RuleNetMenuSimpleWired" : "RuleNetMenuNoDetails")));
+                    entries.Add(Views.FetchEntry.Section(Lang.T(cfg.SimpleWifiMode && !id.IsWifi ? "RuleNetMenuSimpleWired" : "RuleNetMenuNoDetails")));
                     continue;
                 }
                 var hits = NetworkMatcher.MatchingRules(cfg.Rules, id, r => NetworkMatcher.IsRuleUsed(cfg, r));
@@ -4017,7 +4019,7 @@ namespace MasselGUARD
             // WiFi footer indicator - hidden when no network is connected
             var footerNet = FooterNetwork();
             bool showWifi = footerNet != null;
-            WifiFooterLabel.Text       = showWifi ? $"{(footerNet!.Value.wired ? "🔌" : "📶")} {footerNet.Value.label}" : "";
+            WifiFooterLabel.Text       = showWifi ? $"{NetworkIdentity.KindIcon(footerNet!.Value.kind)} {footerNet.Value.label}" : "";
             WifiFooterLabel.Visibility = showWifi ? Visibility.Visible : Visibility.Collapsed;
             // Timed DNS override countdown (click = stop now)
             bool showTemp = _vm.DnsTempActive;
@@ -6752,7 +6754,7 @@ namespace MasselGUARD
             // WiFi icon dot (steel-blue tint)
             row.Children.Add(new TextBlock
             {
-                Text              = entry.IsWired ? "🔌" : "📶",
+                Text              = NetworkIdentity.KindIcon(entry.Kind),
                 FontSize          = 8,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin            = new Thickness(0, 0, 4, 0),
@@ -6760,7 +6762,7 @@ namespace MasselGUARD
 
             // Build label
             var connLocal = entry.ConnectedAt.ToLocalTime();
-            string openTag = (entry.IsWired ? "  · " + Lang.T("DiagKindWired") : "")
+            string openTag = (entry.IsWired || entry.IsMobile ? "  · " + Lang.T(NetworkIdentity.KindLangKey(entry.Kind)) : "")
                            + (entry.IsOpen ? "  ⚠ " + Lang.T("ChartOpenTag") : "");
             string text;
             if (entry.DisconnectedAt == null)

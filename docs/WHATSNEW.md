@@ -37,6 +37,12 @@ You can now choose whether a tunnel reaches its server over **IPv4 or IPv6**, ha
 - **More WireGuard configs are accepted** ([#80](https://github.com/masselink/MasselGUARD/issues/80)): comment lines before `[Interface]`, comments at the end of a line (`Address = 10.0.0.2/32 # home`), and search domains in `DNS` (`DNS = 10.0.0.1, corp.lan`). Keys that do not decode to 32 bytes are now refused with a clear message.
 - **A theme can no longer freeze the app** ([#78](https://github.com/masselink/MasselGUARD/issues/78)). A DNS badge path with a number after `Z` (for example `M0 0 Z 1`) made the app hang at every start; such a path is now refused and the default badge is used.
 
+### Networks, DNS and split tunneling
+- **Mobile broadband counts as a network** - a built-in LTE/5G modem is now a third kind of network next to Wi-Fi and wired, so "untrusted network" rules and the default action apply on mobile data. A rule can match it with *Connection type is Mobile broadband*; *Create a rule from this network* suggests that condition. Windows' own VPN connections are still ignored. ([#82](https://github.com/masselink/MasselGUARD/issues/82))
+- **A trusted router MAC no longer carries over to the next network** - the router's MAC was remembered for a minute by its IP address alone, so a new network with the same router address (often 192.168.1.1) could count as trusted. It is now remembered per adapter and network and forgotten on every network change. ([#74](https://github.com/masselink/MasselGUARD/issues/74))
+- **DNS restore on a missing adapter** - when an unplugged dock or USB adapter cannot be restored, MasselGUARD now keeps its saved settings and restores them when the adapter comes back (or at the next start) instead of forgetting them. A DNS change that fails is logged as a warning, not as "applied", and a stuck `netsh` really stops after 5 seconds. ([#77](https://github.com/masselink/MasselGUARD/issues/77))
+- **Split tunneling with several peers** - every `[Peer]` now gets the split, each from its own AllowedIPs. Before, only the first peer did, so excluded traffic could still go through the others. ([#83](https://github.com/masselink/MasselGUARD/issues/83))
+
 ### Command line
 - `disconnect` and `disconnect-all` report an error (exit code 1) when a tunnel cannot be stopped.
 - `connect` with config overrides now keeps the tunnel's split tunneling.

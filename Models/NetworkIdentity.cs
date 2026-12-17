@@ -42,7 +42,7 @@ namespace MasselGUARD.Models
     public record NetworkIdentity(
         string AdapterId,                 // NetworkInterface.Id ("{GUID}"): key for per-adapter DNS
         string AdapterName,               // display only ("Ethernet 2", "Wi-Fi")
-        string Kind,                      // "wifi" | "wired"
+        string Kind,                      // "wifi" | "wired" | "mobile"
         string? Ssid,                     // wifi only
         bool IsOpen,                      // wifi only; always false for wired
         string? DnsSuffix,                // connection-specific suffix, lower-cased ("corp.example.com")
@@ -55,6 +55,8 @@ namespace MasselGUARD.Models
     {
         public const string KindWifi  = "wifi";
         public const string KindWired = "wired";
+        /// <summary>Mobile broadband (built-in LTE/5G modem, Windows' Wwanpp adapters). No SSID, no gateway MAC.</summary>
+        public const string KindMobile = "mobile";
 
         /// <summary>The adapter's hardware description (e.g. "Intel(R) Ethernet Connection I219-V"). Init-only
         /// (not positional) so existing constructors keep working.</summary>
@@ -65,6 +67,17 @@ namespace MasselGUARD.Models
 
         public bool IsWifi  => Kind == KindWifi;
         public bool IsWired => Kind == KindWired;
+        public bool IsMobile => Kind == KindMobile;
+
+        /// <summary>The icon shown for a network kind: plug for wired, phone for mobile broadband, else Wi-Fi.</summary>
+        public static string KindIcon(string? kind) =>
+            string.Equals(kind, KindWired,  StringComparison.OrdinalIgnoreCase) ? "🔌" :
+            string.Equals(kind, KindMobile, StringComparison.OrdinalIgnoreCase) ? "📱" : "📶";
+
+        /// <summary>Language key of a network kind's name (DiagKindWired / DiagKindMobile / DiagKindWifi).</summary>
+        public static string KindLangKey(string? kind) =>
+            string.Equals(kind, KindWired,  StringComparison.OrdinalIgnoreCase) ? "DiagKindWired" :
+            string.Equals(kind, KindMobile, StringComparison.OrdinalIgnoreCase) ? "DiagKindMobile" : "DiagKindWifi";
 
         /// <summary>Stable one-line summary of every identity field, used to detect that a new
         /// snapshot is identical to the previous one (no action, no log noise).</summary>

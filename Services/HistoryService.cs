@@ -184,7 +184,7 @@ namespace MasselGUARD.Services
         /// open entry. The chart shows one network at a time, so entries never overlap.</summary>
         public void RecordNetworkConnect(MasselGUARD.Models.NetworkIdentity id)
             => RecordNetworkConnect(NetworkMatcher.HistoryLabel(id), id.Kind, id.IsOpen,
-                                    id.IsWired ? id.AdapterName : "", id.DnsSuffix, id.GatewayMac);
+                                    id.IsWifi ? "" : id.AdapterName, id.DnsSuffix, id.GatewayMac);
 
         private void RecordNetworkConnect(string label, string kind, bool isOpen,
             string adapterName = "", string? dnsSuffix = null, string? gatewayMac = null)

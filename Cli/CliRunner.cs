@@ -467,6 +467,9 @@ namespace MasselGUARD.Cli
             var (svPass,   svFail,   svFailures)   = Services.SvgPathReader.RunSelfTest();
             var (cfPass,   cfFail,   cfFailures)   = ConfigService.RunSelfTest();
             var (wcPass,   wcFail,   wcFailures)   = WireGuardConf.RunSelfTest();
+            var (nmPass,   nmFail,   nmFailures)   = Services.NetworkMonitor.RunSelfTest();
+            var (dsPass,   dsFail,   dsFailures)   = Services.DnsService.RunSelfTest();
+            var (pcPass,   pcFail,   pcFailures)   = Services.ProcessCapture.RunSelfTest();
 
             foreach (var f in cidrFailures) CliOutput.Error($"FAIL CidrMath {f}");
             foreach (var f in erFailures)   CliOutput.Error($"FAIL EndpointResolver {f}");
@@ -499,10 +502,13 @@ namespace MasselGUARD.Cli
             foreach (var f in svFailures)   CliOutput.Error($"FAIL SvgPathReader {f}");
             foreach (var f in cfFailures)   CliOutput.Error($"FAIL ConfigService {f}");
             foreach (var f in wcFailures)   CliOutput.Error($"FAIL WireGuardConf {f}");
+            foreach (var f in nmFailures)   CliOutput.Error($"FAIL NetworkMonitor {f}");
+            foreach (var f in dsFailures)   CliOutput.Error($"FAIL DnsService {f}");
+            foreach (var f in pcFailures)   CliOutput.Error($"FAIL ProcessCapture {f}");
 
-            int pass = cidrPass + erPass + efPass + ksPass + backPass + expPass + dnsPass + netPass + rtPass + rePass + smPass + toPass + cpPass + scPass + opPass + rpPass + hkPass + tsPass + arPass + bpPass + ifPass + haPass + sfPass + ucPass + bcPass + dlPass + dpPass + saPass + svPass + cfPass + wcPass;
-            int fail = cidrFail + erFail + efFail + ksFail + backFail + expFail + dnsFail + netFail + rtFail + reFail + smFail + toFail + cpFail + scFail + opFail + rpFail + hkFail + tsFail + arFail + bpFail + ifFail + haFail + sfFail + ucFail + bcFail + dlFail + dpFail + saFail + svFail + cfFail + wcFail;
-            if (fail == 0) CliOutput.Ok($"Self-test: {pass} passed (CidrMath {cidrPass}, EndpointResolver {erPass}, EndpointRefresher {efPass}, KillSwitch {ksPass}, Backend {backPass}, Export {expPass}, DnsPolicy {dnsPass}, NetworkMatcher {netPass}, RuleTester {rtPass}, RuleEngine {rePass}, RuleSimulator {smPass}, TempOverride {toPass}, CommandPipe {cpPass}, Shortcut {scPass}, PrivilegedOps {opPass}, PrivilegedRpc {rpPass}, DnsHoldKeeper {hkPass}, TunnelStore {tsPass}, AutostartRunKey {arPass}, BypassPlan {bpPass}, InstallFiles {ifPass}, HeadlessPlanner {haPass}, SecureFolders {sfPass}, UpdateChecker {ucPass}, BypassClient {bcPass}, DnsServerList {dlPass}, DnsProbe {dpPass}, ScriptApproval {saPass}, SvgPathReader {svPass}, ConfigService {cfPass}, WireGuardConf {wcPass}).");
+            int pass = cidrPass + erPass + efPass + ksPass + backPass + expPass + dnsPass + netPass + rtPass + rePass + smPass + toPass + cpPass + scPass + opPass + rpPass + hkPass + tsPass + arPass + bpPass + ifPass + haPass + sfPass + ucPass + bcPass + dlPass + dpPass + saPass + svPass + cfPass + wcPass + nmPass + dsPass + pcPass;
+            int fail = cidrFail + erFail + efFail + ksFail + backFail + expFail + dnsFail + netFail + rtFail + reFail + smFail + toFail + cpFail + scFail + opFail + rpFail + hkFail + tsFail + arFail + bpFail + ifFail + haFail + sfFail + ucFail + bcFail + dlFail + dpFail + saFail + svFail + cfFail + wcFail + nmFail + dsFail + pcFail;
+            if (fail == 0) CliOutput.Ok($"Self-test: {pass} passed (CidrMath {cidrPass}, EndpointResolver {erPass}, EndpointRefresher {efPass}, KillSwitch {ksPass}, Backend {backPass}, Export {expPass}, DnsPolicy {dnsPass}, NetworkMatcher {netPass}, RuleTester {rtPass}, RuleEngine {rePass}, RuleSimulator {smPass}, TempOverride {toPass}, CommandPipe {cpPass}, Shortcut {scPass}, PrivilegedOps {opPass}, PrivilegedRpc {rpPass}, DnsHoldKeeper {hkPass}, TunnelStore {tsPass}, AutostartRunKey {arPass}, BypassPlan {bpPass}, InstallFiles {ifPass}, HeadlessPlanner {haPass}, SecureFolders {sfPass}, UpdateChecker {ucPass}, BypassClient {bcPass}, DnsServerList {dlPass}, DnsProbe {dpPass}, ScriptApproval {saPass}, SvgPathReader {svPass}, ConfigService {cfPass}, WireGuardConf {wcPass}, NetworkMonitor {nmPass}, DnsService {dsPass}, ProcessCapture {pcPass}).");
             else           CliOutput.Error($"Self-test: {pass} passed, {fail} failed.");
             return fail == 0 ? 0 : 1;
         }
@@ -1020,18 +1026,18 @@ namespace MasselGUARD.Cli
             int ssidW = Math.Max(entries.Max(e => (e.Ssid ?? "").Length), 7);
             int whenW = 18, durW = 10;
 
-            CliOutput.Info($"  {"Network".PadRight(ssidW)}  {"Type".PadRight(5)}  {"When".PadRight(whenW)}  {"Duration".PadRight(durW)}  Security");
+            CliOutput.Info($"  {"Network".PadRight(ssidW)}  {"Type".PadRight(6)}  {"When".PadRight(whenW)}  {"Duration".PadRight(durW)}  Security");
             CliOutput.Info($"  {new string('─', ssidW)}  {new string('─', 5)}  {new string('─', whenW)}  {new string('─', durW)}  ────────");
 
             foreach (var e in entries)
             {
                 var ssid = (e.Ssid ?? "").PadRight(ssidW);
-                var type = (e.IsWired ? "wired" : "wifi").PadRight(5);
+                var type = (e.IsWired ? "wired" : e.IsMobile ? "mobile" : "wifi").PadRight(6);
                 var when = FormatWhen(e.ConnectedAt.ToLocalTime()).PadRight(whenW);
                 var dur  = e.DisconnectedAt.HasValue
                     ? FormatUptime(e.DisconnectedAt.Value - e.ConnectedAt).PadRight(durW)
                     : "active    ";
-                var sec  = e.IsWired ? "-" : e.IsOpen ? "open" : "secured";
+                var sec  = e.IsWired || e.IsMobile ? "-" : e.IsOpen ? "open" : "secured";
                 CliOutput.Info($"  {ssid}  {type}  {when}  {dur}  {sec}");
             }
             return 0;

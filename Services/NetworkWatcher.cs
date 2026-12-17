@@ -35,7 +35,12 @@ namespace MasselGUARD.Services
             NetworkChange.NetworkAvailabilityChanged += OnChanged;
         }
 
-        private void OnChanged(object? sender, EventArgs e) => Trigger();
+        private void OnChanged(object? sender, EventArgs e)
+        {
+            // A new network can reuse the old gateway address (192.168.1.1): drop the cached MACs (#74).
+            NetworkMonitor.ForgetGatewayMacs();
+            Trigger();
+        }
 
         /// <summary>(Re)start the settle timer. <paramref name="delayMs"/> below zero uses the configured
         /// window; 0 fires as soon as possible (callers that already debounced, e.g. the Wi-Fi path).</summary>
