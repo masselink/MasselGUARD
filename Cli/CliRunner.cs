@@ -341,7 +341,7 @@ namespace MasselGUARD.Cli
 
         // ── network (read-only status) ──────────────────────────────────────────
 
-        /// <summary>`network status` - the connected networks (Wi-Fi + wired) with their identity
+        /// <summary>`network status` - the connected networks (Wi-Fi, wired, mobile broadband) with their identity
         /// (SSID, DNS suffix, gateway MAC, subnets, route metric), which one is primary, and what the
         /// current rules would do for the tunnel and per adapter for DNS, plus each rule's requirement.
         /// Read-only; needs no elevation and changes nothing (execution counters are in-memory only).</summary>
@@ -1551,10 +1551,10 @@ namespace MasselGUARD.Cli
             CliOutput.Info("  dns status                 Show DNS-automation config + live resolvers");
             CliOutput.Info("  service install|uninstall|status   Manage the privileged MasselGUARD service (needs admin; allow/deny/users manage who may use it)");
             CliOutput.Info("  dns bypass [seconds|stop]  Use the bypass DNS profile for a short time (needs the running window)");
-            CliOutput.Info("  network status             Show connected networks (Wi-Fi + wired), the primary one, and what the rules would do");
+            CliOutput.Info("  network status             Show connected networks (Wi-Fi, wired, mobile), the primary one, and what the rules would do");
             CliOutput.Info("  log [n]                    Recent connections (default 20)");
             CliOutput.Info("  tunnel-history [n]         Connection history with source and traffic (default 20)");
-            CliOutput.Info("  wifi-history [n]           WiFi SSID history with duration and security (default 20)");
+            CliOutput.Info("  wifi-history [n]           Network history (Wi-Fi, wired, mobile) with duration and security (default 20)");
             CliOutput.Info("  import <file>              Import a .conf, .mgconf or .conf.dpapi tunnel");
             CliOutput.Info("  delete <name>              Remove a tunnel from config");
             CliOutput.Info("  rawconnect                 Connect a tunnel built from inline parameters");

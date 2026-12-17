@@ -1,6 +1,6 @@
 # Network Identity (wired + Wi-Fi rules) - Design
 
-**Status:** design (no feature code yet). Branch: `dev`. Target: the version in progress after 4.5.0; number and codename TBD. This document is authoritative; keep it in sync as code lands (mark steps with a check like `SplitTunneling-Design.md`).
+**Status:** implemented (all phases, shipped in 4.6.0 and later; additions in 7 in section 13). This document is authoritative; keep it in sync as code lands (mark steps with a check like `SplitTunneling-Design.md`).
 
 **Headline:** rules stop being "Wi-Fi only". Every connected network, wired or wireless, is described by one **network identity** (SSID, DNS suffix, gateway MAC, subnet). One generic **Network** rule kind matches on any of them, feeds the same precedence as today, and drives both the tunnel action and the DNS action. There is no separate "LAN" rule type.
 
@@ -341,3 +341,12 @@ Phases 1 to 3 give working wired rules; 4 makes DNS correct with two adapters; 5
 - **Multiple gateways / VLAN trunks:** the first default gateway with a resolvable MAC is used.
 - **NLM profile name / domain category** as a fifth `MatchBy`: deferred until there is demand.
 - **Should History show the secondary network as its own band?** Decided in phase 6.
+
+---
+
+## 13. Additions in 7 (Dual-stack Dolphin)
+
+- **Mobile broadband is a third kind** (#82). `NetworkIdentity.Kind` is `wifi`, `wired` or `mobile` (WWAN adapters, `KindMobile`). Before, a built-in LTE/5G modem was not a network at all, so on mobile data only the "no network" path ran and untrusted-network rules and the default action never applied. PPP adapters stay excluded, because Windows' own VPN connections are PPP. The `conntype` condition offers Wi-Fi / Wired / Mobile broadband; `SuggestConditions` proposes `conntype mobile` for a mobile network; `SelectPrimary` ranks wired, then Wi-Fi, then mobile on a tie; the footer shows *Mobile:*; history and `wifi-history` show the kind.
+- **Gateway MAC cache per adapter and network** (#74). The 60 s ARP cache was keyed by the gateway IP alone, so after a network change a new network with the same router address (often 192.168.1.1) could inherit the previous network's MAC and count as trusted. The cache is now keyed per adapter and network and cleared on every network change.
+- **Nearby Wi-Fi condition** (#86). `NetworkMatchBy.NearbySsid` (`"nearby"`) and the trusted entry `nearby:<ssid>`, behind `AppConfig.NearbyWifiEnabled` (off by default, `automation` preset block). The list comes from `WiFiService.ScanNearby` (WLAN available-network list, a scan at most once a minute, only while a rule uses it, filtered to the SSIDs the rules ask about) and rides on each identity as `NearbySsids` (**null = unknown**). Matching is three-valued: an unknown nearby condition makes the rule undecidable (`ConditionState`/`RuleState` null); an undecidable rule above the first match means *no change* for the tunnel (`RuleEngine.EvaluateNetwork`) and for DNS (`DnsPolicy.Evaluate`), and an unknown `nearby:` entry with no other trusted match means neither trusted side fires. Not used headless (the service does not scan) or while no network is connected. Shown in Test rule, the Advanced test (a "Nearby Wi-Fi" field) and `network status`. Rationale: a cable cannot tell the office from another building; the office Wi-Fi in range can, but an SSID is easy to spoof, so the setting tells users to combine it with another condition.
+- **DNS-only rules** (#76) take no part in the tunnel decision in any step, including a DNS-only nearby rule that cannot be checked.

@@ -1160,7 +1160,7 @@
   "FetchAllSubnets": "Tüm alt ağlar birlikte",
   "FetchSingleSubnet": "Ya da yalnızca bir alt ağ",
   "DiagConnType": "Bağlantı türü",
-  "RuleMatchHintConnType": "Ağın nasıl bağlandığıyla eşleşir: Wi-Fi ile veya kabloyla (Ethernet). Başka bir koşulla birleştirin, örneğin yalnızca Wi-Fi üzerinden geçerli olan bir yönlendirici.",
+  "RuleMatchHintConnType": "Ağın nasıl bağlandığıyla eşleşir: Wi-Fi ile, kabloyla (Ethernet) veya mobil geniş bantla. Başka bir koşulla birleştirin, örneğin yalnızca Wi-Fi üzerinden geçerli olan bir yönlendirici.",
   "DiagAdapterName": "Bağdaştırıcı adı",
   "DiagAdapterDesc": "Bağdaştırıcı açıklaması",
   "DiagAdapterMac": "Bağdaştırıcı MAC",

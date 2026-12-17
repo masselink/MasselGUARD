@@ -1160,7 +1160,7 @@
   "FetchAllSubnets": "Wszystkie podsieci razem",
   "FetchSingleSubnet": "Lub tylko jedna podsieć",
   "DiagConnType": "Typ połączenia",
-  "RuleMatchHintConnType": "Pasuje do sposobu połączenia z siecią: przez Wi-Fi lub kablem (Ethernet). Połącz z innym warunkiem, na przykład router liczony tylko przez Wi-Fi.",
+  "RuleMatchHintConnType": "Pasuje do sposobu połączenia z siecią: przez Wi-Fi, kablem (Ethernet) lub przez mobilny internet. Połącz z innym warunkiem, na przykład router liczony tylko przez Wi-Fi.",
   "DiagAdapterName": "Nazwa adaptera",
   "DiagAdapterDesc": "Opis adaptera",
   "DiagAdapterMac": "MAC adaptera",

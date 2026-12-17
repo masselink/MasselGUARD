@@ -2,7 +2,7 @@
 
 **WireGuard + DNS control for Windows - automated by network.**
 
-MasselGUARD is a WireGuard client that also controls your DNS, and switches **both** automatically based on the network you are on, Wi-Fi or cable. Land on an unknown or open hotspot and it activates the right tunnel and encrypted DNS before anything leaks; join a trusted network and it can drop the tunnel and hand DNS back. It lives in the system tray, and works just as well as a clean manual WireGuard + DNS front-end.
+MasselGUARD is a WireGuard client that also controls your DNS, and switches **both** automatically based on the network you are on, Wi-Fi, cable or mobile broadband. Land on an unknown or open hotspot and it activates the right tunnel and encrypted DNS before anything leaks; join a trusted network and it can drop the tunnel and hand DNS back. It lives in the system tray, and works just as well as a clean manual WireGuard + DNS front-end.
 
 ![MasselGUARD - full dashboard (dark)](docs/images/MasselGUARD-full-dark.png)
 
@@ -40,10 +40,13 @@ Light and dark are both built in, and colours and section icons are themeable. I
 ## Features
 
 ### Automation
-- **Rules by network** - a rule matches the current network by Wi-Fi name (SSID), DNS suffix, gateway (router) MAC, subnet, connection type (Wi-Fi or wired) or the network adapter itself (name, hardware description, MAC). Combine several conditions (all must hold) and negate any of them ("is not").
-- **Wi-Fi and cable** - wired connections trigger rules like Wi-Fi does. When both are connected, one **primary network** decides the tunnel (follows Windows by default, or prefer wired / Wi-Fi). DNS rules apply to every connected adapter.
+- **Rules by network** - a rule matches the current network by Wi-Fi name (SSID), DNS suffix, gateway (router) MAC, subnet, connection type (Wi-Fi, wired or mobile broadband) or the network adapter itself (name, hardware description, MAC). Combine several conditions (all must hold) and negate any of them ("is not").
+- **Nearby Wi-Fi** (optional, off by default) - a condition that a Wi-Fi network is in range, connected or not, for example the office Wi-Fi while you are on a cable at your desk. Needs Windows Location; when the list of nearby networks cannot be read, such a rule changes nothing.
+- **Wi-Fi, cable and mobile broadband** - wired and LTE/5G connections trigger rules like Wi-Fi does. When both are connected, one **primary network** decides the tunnel (follows Windows by default, or prefer wired / Wi-Fi). DNS rules apply to every connected adapter.
 - **First match wins, top-down** - the order of the rules table is the order of evaluation; the `#` column shows it and follows drag and drop.
-- **Other triggers** - schedule windows (overnight supported) and a directional **trusted-networks** list (connect on untrusted, or only on trusted).
+- **Other triggers** - schedule windows (overnight supported; the hours after midnight belong to the evening the window started) and a directional **trusted-networks** list (connect on untrusted, or only on trusted).
+- **DNS-only rules** - a rule with a DNS profile and no tunnel only changes DNS and leaves the tunnel alone.
+- **A failed automatic connect is tried again**, from 5 seconds up to every 5 minutes, while you stay on that network.
 - **Default action** and **open-network protection** (force a tunnel on passwordless Wi-Fi before any rule fires).
 - **Simple Wi-Fi mode** - only Wi-Fi networks and plain SSID rules are used, for people who just want the classic behaviour.
 - **Create a rule from the network you are on** - right-click the network name in the footer, or use **Add current network** next to **+ Add**: the rule dialog opens already filled in with the condition that identifies that network best.
@@ -60,10 +63,10 @@ Light and dark are both built in, and colours and section icons are themeable. I
 
 ### Tunnels
 - Connect / disconnect with live uptime, **groups** as colour-coded tabs, drag to reorder, pre/post scripts, and pre-flight config validation.
-- **Kill switch** per tunnel or global, via Windows Firewall; stale rules from a crash are cleaned up at startup.
+- **Kill switch** per tunnel or global, via Windows Firewall, also from the command line; mode **Always** blocks traffic outside a tunnel from startup, also while no tunnel is connected. The log warns when Windows Firewall did not take it. Stale rules from a crash are cleaned up at startup.
 - **IPv4 or IPv6 to your server** - when the server's host name has both, keep WireGuard's IPv4-first choice, prefer IPv6, use IPv6 only or follow Windows, globally or per tunnel ([explained](docs/EndpointIpVersion.md)). Optionally, a tunnel that stops answering tries another server address without disconnecting.
 - **Auto-reconnect** after unexpected drops (3 attempts, backed off); intentional disconnects are never retried.
-- **Split tunneling** by IP range, and **data-usage caps** per day, week and month with bars or rings on each row (warn, or optionally disconnect at the cap).
+- **Split tunneling** by IP range (every peer of a multi-peer config), and **data-usage caps** per day, week and month with bars or rings on each row (warn, or optionally disconnect at the cap).
 - **Export and import** a tunnel as plain, password-encrypted or QR, optionally with its MasselGUARD settings.
 - Tunnels connected in the WireGuard for Windows app are detected, logged and recorded in history.
 
@@ -74,7 +77,7 @@ Light and dark are both built in, and colours and section icons are themeable. I
 - Tunnel configs are kept in a machine-encrypted store only the system and administrators can read; the service refuses to run from a folder standard users can write to. See [`docs/ServiceBackend-Design.md`](docs/ServiceBackend-Design.md).
 
 ### History and diagnostics
-- **Activity timeline** of tunnel sessions, the primary network (Wi-Fi and wired) and DNS profiles over 24 h / 7 d / 31 d, with hover details and session navigation.
+- **Activity timeline** of tunnel sessions, the primary network (Wi-Fi, wired or mobile) and DNS profiles over 24 h / 7 d / 31 d, with hover details and session navigation.
 - **Activity log** with a pop-out window and optional persistence.
 - **System diagnostics** - environment, connectivity, active tunnels, DNS, connected networks and each rule's current status; copy it all for support.
 
@@ -83,7 +86,7 @@ The chart redraw rate is configurable, a settings save applies the theme once, a
 
 ### Appearance and settings
 - Dual-variant themes (light and dark in one file), Windows-colour theme, font override, a Theme Manager with live preview and a community theme browser.
-- A feature-based settings layout with deferred save; twelve languages (English, Dutch, German, French, Spanish, Japanese, Italian, Portuguese (Brazil), Russian, Polish, Turkish, Chinese (Simplified)).
+- A feature-based settings layout with deferred save (written safely, and a damaged settings file is kept and never replaced without asking); twelve languages (English, Dutch, German, French, Spanish, Japanese, Italian, Portuguese (Brazil), Russian, Polish, Turkish, Chinese (Simplified)).
 - A first-run wizard, start with Windows (a per-user startup entry with the service, otherwise an elevated Scheduled Task; no UAC prompt either way), start minimized to the tray, and update checks that verify the download against a published checksum.
 
 ### Managed deployment

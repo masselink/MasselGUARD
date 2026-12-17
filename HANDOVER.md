@@ -1,7 +1,7 @@
 # MasselGUARD - Session Handover
 
 **Project:** MasselGUARD - WireGuard + DNS automation manager for Windows (.NET 10; WinExe GUI `MasselGUARD.exe` + console `MasselGUARDcli.exe`).
-**Current:** **7 - Dual-stack Dolphin** (endpoint IP version, kill switch with a host name endpoint; explanation in [`docs/EndpointIpVersion.md`](docs/EndpointIpVersion.md), release text in [`docs/release-body-7.md`](docs/release-body-7.md)) is being prepared on `dev` and is not released yet. The version in code is `7`; the release tag will be `7.0`. **6 - Mending Meerkat** is released (tag `6.0`, 2026-11-26).
+**Current:** **7 - Dual-stack Dolphin** (endpoint IP version, kill switch with a host name endpoint, the fixes for the 6.0 source review, issues #68-#84, and the Nearby Wi-Fi rule condition, #86; explanation in [`docs/EndpointIpVersion.md`](docs/EndpointIpVersion.md), release text in [`docs/release-body-7.md`](docs/release-body-7.md)) is being prepared on `dev` and is not released yet. The version in code is `7`; the release tag will be `7.0`. **6 - Mending Meerkat** is released (tag `6.0`, 2026-11-26).
 **Where to start:** [`docs/Handoff-next-version.md`](docs/Handoff-next-version.md) (state of 5.0, what is left before a release, rules and traps), [`docs/ServiceBackend-Design.md`](docs/ServiceBackend-Design.md), [`docs/ServiceBackend-Security.md`](docs/ServiceBackend-Security.md). Architecture: [`CLAUDE.md`](CLAUDE.md). User-facing history: [`docs/WHATSNEW.md`](docs/WHATSNEW.md).
 > **Standing rules (carry every cycle):**
 > 1. **`Models/*.cs` stay WPF-free** - shared with the CLI.
@@ -15,7 +15,7 @@
 
 ## 1. Release checklist
 
-The checklist for release 5 is in [`docs/Handoff-next-version.md`](docs/Handoff-next-version.md) section 2. In short: run the manual test plan, bump the version everywhere (section 2 below), run a plain `BUILD.bat`, create the GitHub release **with both zips and both `.zip.sha256` files**, bump the Scoop bucket (`../MasselGUARD-scoop`: version + both SHA256 hashes) and push `../MasselGUARD-themes` when themes changed.
+The full checklist written for release 5 is in [`docs/Handoff-next-version.md`](docs/Handoff-next-version.md) section 2 and still applies. For 7: the live checks in section 3A below first, then close issues #68-#84 and #86 on GitHub with a pointer to the release. In short: run the manual test plan, bump the version everywhere (section 2 below), run a plain `BUILD.bat`, create the GitHub release **with both zips and both `.zip.sha256` files**, bump the Scoop bucket (`../MasselGUARD-scoop`: version + both SHA256 hashes) and push `../MasselGUARD-themes` when themes changed.
 
 ---
 ## 2. Version-bump checklist (every release)
@@ -46,6 +46,11 @@ From 5 on a release is a single number (5, 6, 7...). The release tag and the ver
 - **Split tunneling** (route/IP-based) exclude/include routing and its kill-switch interplay.
 - **ARM64** build not yet smoke-tested on real ARM64 hardware (DLLs are PE-verified `0xAA64`).
 
+- **Nearby Wi-Fi (7, issue #86), not run on Windows yet:** turn the setting on, add a rule with a *Nearby Wi-Fi* condition for a network in range, and check that Settings > Automation shows no problem, Test rule ticks it and `MasselGUARDcli network status` lists it as in range. Turn Windows Location off: the setting and the log must show the problem, the rule must change nothing (no fall-through to lower rules or the default action), and a `nearby:`-only trusted match must not fire. Also with the Wi-Fi radio off, and on a cable with the office Wi-Fi in range (the real use case).
+- **DNS-only rule (7, issue #76):** with a tunnel connected, a matching rule with only a DNS profile must change DNS and leave the tunnel up; the rules table shows `-` as the action.
+- **Mobile broadband (7, issue #82):** on a PC with a built-in LTE/5G modem (or a USB modem that shows as WWAN), the network must appear as *Mobile:* in the footer and in `network status` (kind `mobile`), untrusted-network rules and the default action must apply, and *Create a rule from this network* must suggest *Connection type is Mobile broadband*. A Windows VPN (PPP) connection must not show up as a network.
+- **DNS restore on an unplugged adapter (7, issue #77):** apply a DNS profile on a dock or USB adapter, unplug it, close MasselGUARD, plug it back and start again: the original DNS must come back. A refused `netsh` change must be logged as a warning.
+- **Gateway MAC (7, issue #74):** with a `mac:` trusted entry, move to another network with the same router IP: it must not count as trusted.
 - **Damaged config.json (7, issue #79), GUI not run yet:** put `{ broken` in `%APPDATA%\MasselGUARD\config.json` and start the app: a themed dialog must offer **Quit** / **Start with defaults** and name the `config.json.damaged-<time>` copy; Quit (and Esc) must leave config.json untouched, Start with defaults must write a fresh config.json. `MasselGUARDcli list` must stop with exit 1 and the same copy path. Built and selftested on Linux only (`ConfigService` suite).
 
 ### B. Licensing - open items
@@ -53,7 +58,12 @@ From 5 on a release is a single number (5, 6, 7...). The release tag and the ver
 - **Compiler runtime in `tunnel.dll`**: it is built with a C compiler (CGO, llvm-mingw). Not yet checked whether runtime code from it is included and needs its own notice.
 - **`wireguard.dll` in the source repository**: the Prebuilt Binaries License allows redistribution without written consent only alongside software that uses the DLL solely through the `wireguard.h` API. The app's own calls fit this. Whether storing the DLL next to the source in Git is covered is a judgement call, not legal advice; ask WireGuard LLC if in doubt.
 
-### C. Parked - per-app split tunneling
+### C. Approved, not built
+- **#85** (core only: per-group scope, off by default, no cross-group condition), planned after 7.
+- **#87** (a separate option, off by default, with a URL the user enters).
+These are not features yet; do not document them as such.
+
+### D. Parked - per-app split tunneling
 Prototyped on WinDivert and reverted (2026-09-10/11); the design and findings are in [`docs/SplitTunneling-Design.md`](docs/SplitTunneling-Design.md) §11. If revisited: WinDivert is dual **LGPLv3 / GPLv3** - take the **LGPLv3** path (dynamic-link an unmodified `WinDivert.dll`, ship its LICENSE + LGPL/GPL texts, keep the DLL user-replaceable), credit Basil (basil00) in About + `THIRD-PARTY-NOTICES.md`, plan an AV-allowlisting note, and note WinDivert 2.2.2 has no arm64 driver.
 
 ---

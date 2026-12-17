@@ -72,7 +72,7 @@ One JSON line per request over the pipe `MasselGUARD.Service`, one JSON line bac
 | General | `ping` |
 | Tunnels | `tunnel.connect` (config in the request), `tunnel.connectstored` (by name + config hash + split intent + endpoint IP version; the reply carries the endpoint addresses), `tunnel.disconnect`, `tunnel.peers`, `tunnel.setendpoint` (read the peers of a running tunnel; give one peer a new endpoint) |
 | Store | `store.put`, `store.prune` |
-| Kill switch | `ks.enable` (one endpoint address or a comma-separated list), `ks.disable`, `ks.disableall`, `ks.cleanup` |
+| Kill switch | `ks.enable` (one endpoint address or a comma-separated list; returns what is not in place as the error), `ks.disable`, `ks.disableall`, `ks.cleanup`, `ks.hold` / `ks.release` (the standing block of mode Always, 7, #75) |
 | DNS | `dns.apply`, `dns.auto`, `dns.restore`, `dns.restoreall`, `dns.has`, `dns.count` |
 | Timed DNS | `dns.hold`, `dns.hold.cancel`, `dns.hold.stop`, `dns.hold.status`, `dns.release` |
 | Handover | `auto.push`, `auto.lease`, `auto.release` |
@@ -119,6 +119,7 @@ The in-app updater downloads `MasselGUARD-<arch>.zip` from the latest GitHub rel
 - **Exit behaviour:** with the feature on and the service in use, `App.OnExit` leaves tunnels and the kill switch in place and only releases the lease.
 - **Owner:** the first user to turn the feature on becomes the owner (`automation.owner`); other non-administrators cannot push, renew or release; administrators can.
 - **Not done headless:** history entries, toasts, data-cap warnings/kills, schedule rules, pre/post connect scripts, auto-reconnect, companion tunnels. The setting says so.
+- **Added in 7:** a failed automatic connect is retried (`HeadlessHost.RetryConnect`, the shared `ConnectRetry` schedule: 5 s doubling to 5 min, #75); the kill switch mode Always block is put back on takeover (`ks.hold`). A DNS-only rule never decides the tunnel here either (#76). **Nearby Wi-Fi** conditions are always unknown headless (the service does not scan), so such rules and `nearby:`-only trusted matches change nothing (#86).
 - **Gaps by design:** the planner acts on changes only (a tunnel in the wrong state for the current network is not corrected until the network changes); a network change in the 20 s between a crashed window's last heartbeat and the takeover is handled by nobody.
 
 ## 10. Manual test plan (real machine)

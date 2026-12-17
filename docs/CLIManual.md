@@ -20,6 +20,7 @@ MasselGUARD includes a full command-line interface for scripting, automation, an
    - [disconnect-all](#disconnect-all)
    - [info](#info)
    - [dns](#dns)
+   - [network](#network)
    - [service](#service)
    - [log](#log)
    - [tunnel-history](#tunnel-history)
@@ -37,7 +38,7 @@ MasselGUARD includes a full command-line interface for scripting, automation, an
 
 ## 1. Requirements
 
-- **Administrator privileges** - commands that manage WireGuard kernel adapters and Windows services require elevation. The informational commands **`help`** and **`version`** (and their aliases) run in any terminal without Administrator rights; everything that touches a tunnel needs elevation.
+- **Administrator privileges** - commands that manage WireGuard kernel adapters and Windows services require elevation. The informational commands **`help`**, **`version`**, **`dns`** and **`network status`** (and their aliases) run in any terminal without Administrator rights; everything that touches a tunnel needs elevation.
 - **Running from an elevated terminal** (recommended) - run PowerShell or cmd.exe as Administrator. Output appears inline in the same window.
 - **Running from a non-elevated terminal** - Windows will prompt for UAC elevation and open a new console window. A "Press any key to close" prompt appears so you can read the output before the window closes.
 
@@ -78,6 +79,8 @@ These flags work with any command.
 | `2` | Already in desired state - tunnel was already connected / disconnected |
 
 `check-update` returns `1` when an update is available (useful for scripting: non-zero = action needed).
+
+When `%APPDATA%\MasselGUARD\config.json` cannot be read, every command that needs it stops with a message and exit code `1`; the CLI never replaces the file. Start the app to choose between quitting and starting with default settings (the damaged file is kept as `config.json.damaged-<date>`).
 
 ---
 
@@ -394,6 +397,21 @@ It needs **no Administrator rights**. The CLI first sends the request over a loc
 
 ---
 
+### network
+
+```
+MasselGUARD network status
+MasselGUARD network status --json
+```
+
+Shows the connected networks (Wi-Fi, wired and mobile broadband) with what identifies them (adapter, SSID, DNS suffix, gateway and its MAC, subnets, route metric), which one is the **primary** network, and what your rules would do right now: the tunnel decision for the primary network (with the rule that won and the ones that also matched lower in the table) and the DNS decision per adapter, followed by each rule's requirement (`met` / `not met`). It is **read-only**, needs **no Administrator rights** and changes nothing; hit counters do not move.
+
+The header lines show the primary-network mode, whether Simple Wi-Fi mode is on, and the **Nearby Wi-Fi** state: `off`, `on, not used by any rule or trusted entry`, the names in range among the ones your rules ask about, or `UNKNOWN - <reason>` when the list of nearby networks cannot be read (Location off, Wi-Fi radio off). While it is unknown, conditions that use it change nothing, and the tunnel decision says so. Windows' own VPN (PPP) connections and MasselGUARD's own tunnels are not listed.
+
+With `--json` the output has `primary_mode`, `nearby_wifi` (`enabled`, `in_use`, `nearby`, `problem`), `networks` (one object per adapter, `kind` = `wifi`, `wired` or `mobile`), `tunnel_decision`, `dns_decisions` and `rules`.
+
+---
+
 ### service
 
 Manages the privileged MasselGUARD service (see the manual, chapter 37). Needs **Administrator rights**.
@@ -562,7 +580,7 @@ MasselGUARD tunnel-history 50 --json
 
 ### wifi-history
 
-Shows WiFi SSID connection history. Reads from `%APPDATA%\MasselGUARD\wifi_history.json`. Requires **Settings → History → Capture → WiFi (SSID)** to be enabled; returns an empty list otherwise.
+Shows the network history: the primary network over time, Wi-Fi, wired and mobile broadband (`network-history` is an alias). Reads from `%APPDATA%\MasselGUARD\wifi_history.json`. Requires **Settings → History → Capture → WiFi (SSID)** to be enabled; returns an empty list otherwise.
 
 ```
 MasselGUARD wifi-history
@@ -574,7 +592,7 @@ MasselGUARD wifi-history <n>
 | Flag | Effect |
 |---|---|
 | `<n>` | Number of entries to show (default: 20) |
-| `--json` | Full JSON output including `open` flag and timestamps |
+| `--json` | Full JSON output including `kind`, `open` flag and timestamps |
 
 **Examples:**
 
@@ -591,31 +609,29 @@ MasselGUARD wifi-history --json
 
 **Plain output:**
 ```
-  SSID              When               Duration    Security
-  ────────────────  ─────────────────  ──────────  ────────
-  HomeNetwork       today 07:45        active      secured
-  CoffeeShop-Free   yesterday 11:20    1h 12m      open
-  WorkOffice        yesterday 08:05    9h 02m      secured
+  Network           Type    When                Duration    Security
+  ────────────────  ─────   ──────────────────  ──────────  ────────
+  HomeNetwork       wifi    today 07:45         active      secured
+  corp.example.com  wired   yesterday 13:05     4h 10m      -
+  CoffeeShop-Free   wifi    yesterday 11:20     1h 12m      open
+  Cellular          mobile  yesterday 08:05     3h 02m      -
 ```
+
+The Network column is the SSID for Wi-Fi, and the DNS suffix (else the adapter name) for wired and mobile broadband.
 
 **JSON output:**
 ```json
 [
   {
     "ssid":             "HomeNetwork",
+    "kind":             "wifi",
+    "adapter":          "Wi-Fi",
+    "dns_suffix":       null,
     "connected_at":     "2026-06-02T07:45:00+02:00",
     "disconnected_at":  null,
     "duration_sec":     null,
     "active":           true,
     "open":             false
-  },
-  {
-    "ssid":             "CoffeeShop-Free",
-    "connected_at":     "2026-06-01T11:20:00+02:00",
-    "disconnected_at":  "2026-06-01T12:32:00+02:00",
-    "duration_sec":     4320,
-    "active":           false,
-    "open":             true
   }
 ]
 ```

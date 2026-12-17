@@ -104,7 +104,7 @@ This is the only non-trivial code. It's the well-known **WireGuard AllowedIPs ca
 
 **Implementation:** `Services/CidrMath.cs` (WPF-free, CLI-shared - **add to `MasselGUARDcli.csproj`**). Pure functions over `System.Net.IPAddress` + prefix length; operate on the address bytes as a big integer per family. Unit-testable in isolation (this is the piece most worth tests). Reuse `WireGuardConf`'s existing CIDR validation (`ValidateCidrList`) for input sanity.
 
-**Applying it:** `RouteBasedBackend.ApplyToConfig` calls `CidrMath` to build the effective list, then uses the existing `Cli.WireGuardConf.Patch(conf, {"AllowedIPs": effective})` to rewrite the `[Peer]` line in place. `Patch` already replaces an existing key in its section. Multi-peer configs: for 4.0.0, apply to the **first `[Peer]`** and document that split targets single-peer tunnels (the 99% case); multi-peer split is a later refinement.
+**Applying it:** `RouteBasedBackend.ApplyToConfig` calls `CidrMath` to build the effective list, then uses the existing `Cli.WireGuardConf.Patch(conf, {"AllowedIPs": effective})` to rewrite the `[Peer]` line in place. `Patch` already replaces an existing key in its section. Multi-peer configs: 4.0.0 applied it to the **first `[Peer]`** only. **Since 7 (#83) every `[Peer]` is rewritten**, each from its own `AllowedIPs` (an inline `# comment` on the line is ignored), because otherwise excluded traffic could still leave through another peer.
 
 **Edge cases to cover in tests:**
 - Exclude a range not in base → no-op.
@@ -207,6 +207,6 @@ Each step is independently `dotnet build`-verifiable; steps 1–4 are testable h
 ## 14. Open decisions (resolve during implementation)
 
 - **Companion tunnels:** confirm split section is local-only (we don't own companion confs). Likely yes.
-- **Multi-peer configs:** 4.0.0 applies split to the first `[Peer]` only - document, or block split when >1 peer? Lean: apply to all peers whose AllowedIPs overlap, but ship single-peer first.
+- **Multi-peer configs:** resolved in 7 (#83): the split is applied to every `[Peer]`, each from its own `AllowedIPs`.
 - **IPv6 default in include mode:** if user includes only v4 ranges, should `::/0` be dropped from the tunnel (no v6 through tunnel) - yes, that's the natural result of intersect-with-includes.
 - **Export `SplitApps`:** excluded from `TunnelSettings` in 4.0.0 (unused); add when WinDivert lands.

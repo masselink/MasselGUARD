@@ -42,6 +42,10 @@ When a tunnel with a host name endpoint stops answering, for example after movin
 - **A trusted router MAC no longer carries over** to the next network with the same router address (#74).
 - **DNS on an unplugged adapter is restored when it comes back** instead of being forgotten; failed DNS changes are logged as warnings (#77).
 - **Split tunneling applies to every peer** of a multi-peer config, not only the first (#83).
+- **A damaged settings file is no longer replaced without asking** (#79): MasselGUARD keeps a copy and asks whether to quit or start with defaults; settings are written safely, so a crash cannot leave half a file.
+- **Overnight schedules use the right day after midnight** (#81): a Monday to Friday 22:00-06:00 rule now runs on Saturday morning, not on Monday morning.
+- **More WireGuard configs are accepted** (#80): comments at the end of a line and before `[Interface]`, and search domains in `DNS`. Keys of the wrong length are refused with a clear message.
+- **A theme can no longer freeze the app** with a broken DNS badge path (#78).
 
 **Automation**
 - **Fixed: a DNS-only rule disconnected the tunnel.** A rule with a DNS profile and no tunnel now only changes DNS; the next matching rule, the trusted-network rules or the default action decide the tunnel.

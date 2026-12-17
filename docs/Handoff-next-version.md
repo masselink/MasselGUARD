@@ -6,6 +6,8 @@ Status 2026-10-07. Written so a fresh session can pick up without the history. R
 
 > **Update 2026-12-07:** the code on `dev` is at **7 - Dual-stack Dolphin** (see `docs/release-body-7.md` and `docs/EndpointIpVersion.md`), not released yet. For the current state read [`HANDOVER.md`](../HANDOVER.md).
 
+> **Update 2026-12-17:** `dev` also holds the fixes for the 6.0 source review (issues #68-#84: security #69-#71 with `SECURITY.md`, kill switch #72/#73/#75/#84, correctness #78-#81, networks and DNS #74/#76/#77/#82/#83) and the Nearby Wi-Fi rule condition (#86, off by default). User-visible text: `docs/WHATSNEW.md` (v7) and `docs/release-body-7.md`; what still needs a Windows test: `HANDOVER.md` section 3A.
+
 ## 1. Where things stand
 
 - **4.6.0 - Wired Weasel** is released-ready and documented (`docs/WHATSNEW.md`, `docs/release-body-4.6.0.md`). Check whether it is pushed, tagged and published (`git log origin/main..main`) and whether the Scoop bucket was bumped.

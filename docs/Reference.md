@@ -128,7 +128,7 @@ MainWindow.OnWifiChanged             [UI thread]
             └─ new SSID → log it, EvaluateNetworkNow()
 ```
 
-Wi-Fi events only trigger an evaluation. Rules, DNS and the network history work from a **network snapshot** of all connected Wi-Fi and wired adapters (`Services/NetworkMonitor`); `Services/NetworkWatcher` also re-evaluates after Windows network changes, debounced by `AppConfig.NetworkSettleMs`. See [`NetworkIdentity-Design.md`](NetworkIdentity-Design.md).
+Wi-Fi events only trigger an evaluation. Rules, DNS and the network history work from a **network snapshot** of all connected Wi-Fi, wired and mobile broadband (WWAN) adapters (`Services/NetworkMonitor`; PPP is excluded because Windows' own VPNs are PPP, and so are WireGuard and other virtual adapters); `Services/NetworkWatcher` also re-evaluates after Windows network changes, debounced by `AppConfig.NetworkSettleMs`. See [`NetworkIdentity-Design.md`](NetworkIdentity-Design.md).
 
 `ReadCurrentSsidFromApi()` reads `WLAN_CONNECTION_ATTRIBUTES` from memory:
 
@@ -141,6 +141,10 @@ Wi-Fi events only trigger an evaluation. Rules, DNS and the network history work
 | 596, 600 | auth and cipher algorithm | 802.11 open authentication with no cipher also counts as open |
 
 `WLAN_INTERFACE_INFO` entries are 532 bytes apart.
+
+**Gateway MAC cache.** `NetworkMonitor` resolves the router's MAC with `SendARP` only when a rule or trusted entry needs it, and caches it for 60 s **per adapter and network** (not by IP alone); the cache is cleared on every network change, so a new network with the same router address never inherits a trusted MAC (#74).
+
+**Nearby Wi-Fi scan (#86).** With `AppConfig.NearbyWifiEnabled` on and a rule or `nearby:` trusted entry using it (`NetworkMatcher.NearbySsidsInUse`), `WiFiService.ScanNearby` reads `WlanGetAvailableNetworkList` (and asks for a `WlanScan` at most once a minute). `ERROR_ACCESS_DENIED` means Location is off (Windows 11 24H2+); a radio that is off or no Wi-Fi adapter also gives no list. Only the SSIDs the rules ask about are kept (`FilterNearby`), so passing networks never change the snapshot. No Windows event fires when a network comes into range, so `MainViewModel.CheckNearby` re-captures once a minute off the UI thread. The result rides on each adapter as `NetworkIdentity.NearbySsids`, where **null means unknown**.
 
 ---
 
@@ -160,9 +164,15 @@ Wi-Fi events only trigger an evaluation. Rules, DNS and the network history work
 5. Default action                                    → "none" | "disconnect" | "activate" DefaultTunnel
 ```
 
-DNS-only rules are skipped on the tunnel axis. When the last network disappears, `EvaluateWifiDisconnected` applies the default action only if it is *disconnect*. Schedule rules are evaluated separately by `EvaluateSchedules`.
+**DNS-only rules** (`DnsPolicy.IsDnsOnly`: empty `Tunnel` + a `DnsProfileId`) are skipped on the tunnel axis in steps 3 and 4 and in `EvaluateSchedules`: they never disconnect, and the next matching rule, the trusted rules or the default action decide the tunnel (#76). An empty tunnel without a DNS profile is a disconnect rule.
+
+**Unknown Nearby Wi-Fi** (three-valued matching, #86): `NetworkMatcher.ConditionState`/`RuleState` return null for a nearby condition without a scan (also negated). When `FirstUndecided` finds such a rule **above** the first match, step 3 returns *no change* instead of falling through. In step 4, `TrustState` is null when no entry matches and a `nearby:` entry is unknown; neither trusted side fires and nothing changes. With the setting off, rules that use it are not used (`IsRuleUsed`) and `nearby:` entries are skipped.
+
+When the last network disappears, `EvaluateWifiDisconnected` applies the default action only if it is *disconnect*. Schedule rules are evaluated separately by `EvaluateSchedules`.
 
 `MainViewModel.ApplyRuleResult` carries out the result: *activate* disconnects the other active tunnels and connects the target (`ActivateTarget`); a reached data cap with *Kill at cap* asks first.
+
+**Retry of a failed automatic connect (#75).** `ActivateTarget` connects through `AutoConnectAsync`. A failure arms a retry (the pure `Services.ConnectRetry` in `HeadlessAutomation.cs`): 5, 10, 20 ... s up to 300 s, without a limit, tied to the tunnel and the primary network's `NetworkMatcher.HistoryKey`. The 1 s timer runs `CheckAutoConnectRetry`; `CancelAutomationRetry()` (every `ApplyRuleResult`, the row toggle, the tray items) ends it. `HeadlessHost` does the same in its `Tick`. This is separate from auto-reconnect (`AutoReconnectAsync`), which handles a tunnel that dropped.
 
 ---
 
@@ -189,6 +199,10 @@ TunnelService.Connect(stored, cfg, source)
 ```
 
 **Tunnel names** (`Models/TunnelName`). The name the user typed is the only one stored. `TunnelName.Wire(name)` (spaces become `_`) is computed whenever Windows or `tunnel.dll` needs it: the staged `.conf` file name (`tunnel.dll` takes the tunnel name from it and accepts only `^[a-zA-Z0-9_=+.-]{1,32}$`), the service name, the adapter, the UAPI pipe and the kill-switch interface. The conversion is never reversed. `IsValid` applies the rule to the wire form (no space at either end); `Clashes` finds names that share a wire form.
+
+**Config validation** (`Cli/WireGuardConf.Validate`, selftest suite `WireGuardConf`, #80) strips `#` comments first (whole lines, also before `[Interface]`, and the end of a line), accepts search domains in `DNS` (`DNS = 10.0.0.1, corp.lan`) and refuses a private, public or preshared key that does not decode to 32 bytes.
+
+**Kill switch already blocking.** In mode Always (or with a kill switch left on), `IKillSwitchOps.AllowEndpoint` lets the server address out before `TunnelDll.Connect`, so a tunnel can connect through the block (section 12).
 
 **Stopping the right service.** The service description is `MasselGUARD Tunnel: <app name>`, written before the service starts. `TunnelDll.Disconnect` refuses a service stamped for a different name, `IsRunning` is false for it, and `TunnelService.Disconnect` then leaves history and kill switch unchanged. A service without a stamp cannot be told apart. The tunnel editor locks the name while the tunnel is connected.
 
@@ -232,9 +246,11 @@ Each tunnel can run a `.bat` or `.ps1` at four hook points.
 
 Script values take two forms:
 - **Path** - `C:\scripts\vpn-up.ps1` - file called at runtime
-- **Embedded** - `@embed:<content>` - written to temp file, executed, deleted
+- **Embedded** - `@embed:<content>` - written to a file, executed, deleted
 
-`.ps1` → `powershell.exe -ExecutionPolicy Bypass -File`. `.bat` → `cmd.exe /c`. Exit code and output logged. Non-zero exit is a warning but does not abort the operation.
+Only `.bat`, `.cmd` and `.ps1` are run. `.ps1` → `powershell.exe -ExecutionPolicy Bypass -File`. `.bat`/`.cmd` → `cmd.exe /c`. stdout and stderr are read together (no pipe deadlock) and logged with the exit code; a script is stopped after 5 minutes (`ScriptService.Timeout`). Non-zero exit is a warning but does not abort the operation. Environment: `MASSELGUARD_TUNNEL`, `MASSELGUARD_HOOK` and, for a path, `MASSELGUARD_SCRIPT_DIR` (the script's own folder, also the working directory).
+
+**Approval when elevated (#70).** `config.json` can be changed by any process of the same user, so an **elevated** process (direct mode) runs a script only when the SHA-256 of its type and text is in `%ProgramData%\MasselGUARD\scripts\approved.txt` (`ScriptApproval`, folder from `SecureFolders.EnsureDataSub`). An elevated save in the tunnel editor approves the scripts as they are (`ScriptApproval.Approve`); anything else is skipped with the log line *Script not run: it was not approved*. The script is read once, checked, and the checked copy runs from a new random folder under `%ProgramData%\MasselGUARD\scripts\run\`, so it cannot be swapped between check and run. Unelevated (service mode) scripts run with the user's own rights and need no approval. Selftest suite `ScriptApproval`.
 
 ---
 
@@ -300,6 +316,8 @@ Enable(tunnelName, endpointIp, bypassRanges)
 
 `AppConfig.KillSwitchMode`: `"per-tunnel"` (default, uses `StoredTunnel.KillSwitch`) or `"always"`. With *always*, the tunnel editor shows the setting as controlled globally.
 
+**Standing block in mode Always (#75).** `KillSwitchService.WantsHold(cfg)` (Always + the WireGuard feature on + at least one local tunnel) asks for a block while no tunnel is connected. `Hold()` adds `MasselGUARD_KS_Hold` and the outbound Block; `Disable` and `CleanupStaleRules` keep the block while the hold exists, `ReleaseHold`/`DisableAll` end it. The window applies it in `MainWindow.ApplyStandingBlock` (startup and every config change; RPC `ks.hold`/`ks.release` in service mode); `App.OnExit` lifts it with `DisableAll` unless the service keeps automation, and `HeadlessHost` puts it back on takeover. A manual disconnect keeps it. `IKillSwitchOps.AllowEndpoint` lets the server address out **before** the connect when a block is already in place (removed by `Disable` when the connect fails).
+
 ---
 
 ## 13. Configuration and storage
@@ -312,13 +330,16 @@ Serialised from `Models/AppConfig.cs`, which is the full list of settings. A few
 |---|---|
 | `Tunnels`, `TunnelGroups` | Tunnel entries (no key material) and groups |
 | `Rules` | Automation rules, in evaluation order |
-| `TrustedNetworks` | Trusted list: SSIDs and `suffix:` / `mac:` / `subnet:` entries |
+| `TrustedNetworks` | Trusted list: SSIDs and `suffix:` / `mac:` / `subnet:` / `nearby:` entries |
 | `DefaultAction`, `DefaultTunnel` | `"none"` / `"disconnect"` / `"activate"` and its tunnel |
 | `OpenWifiTunnel`, `ConnectOnStartTunnel` | Tunnel names |
 | `ManualMode`, `PrimaryNetworkMode` | Automation off; how the primary network is chosen |
+| `NearbyWifiEnabled` | Nearby Wi-Fi conditions and `nearby:` entries (off by default) |
 | `KillSwitchMode`, `AutoReconnectMode` | Global modes |
 | `DnsProfiles` and other `Dns*` keys | [Section 44](#44-dns-automation) |
 | `Language`, `ActiveTheme`, `SystemThemeMode`, `LogLevelSetting` | Interface and logging |
+
+**Saving and a damaged file (#79).** `ConfigService.Save` writes `config.json.tmp` and moves it over `config.json`, so a crash or a full disk never leaves half a file; null collections read as empty. When `config.json` cannot be parsed, it is copied to `config.json.damaged-yyyyMMdd-HHmmss`, saving is blocked, and the app asks **Quit** / **Start with defaults** (`ConfigDamaged*` keys); the CLI stops with exit code 1. Selftest suite `ConfigService`.
 
 ### Tunnel configs
 
@@ -335,7 +356,7 @@ Serialised from `Models/AppConfig.cs`, which is the full list of settings. A few
 | File | Contents |
 |---|---|
 | `tunnel_history.json` | `ConnectionHistoryEntry[]` - TunnelName, ConnectedAt (UTC), DisconnectedAt (UTC), Source, SessionRxBytes, SessionTxBytes |
-| `wifi_history.json` | `WifiHistoryEntry[]` for the primary network, Wi-Fi or wired - Ssid (display label), ConnectedAt, DisconnectedAt, IsOpen, Kind, AdapterName, DnsSuffix, GatewayMac |
+| `wifi_history.json` | `WifiHistoryEntry[]` for the primary network, Wi-Fi, wired or mobile - Ssid (display label), ConnectedAt, DisconnectedAt, IsOpen, Kind, AdapterName, DnsSuffix, GatewayMac |
 | `dns_history.json` | Which DNS profile was applied, and when |
 
 The older names `history.json` and `ssid_history.json` are migrated.
@@ -388,6 +409,13 @@ using var sw = new StreamWriter(                // 3. write under correct ACL
 ```
 
 ACL: `SYSTEM + Administrators + owning user` only. The file is deleted right after the connect attempt. This is the direct-mode path; with the service, tunnels are connected from the service's own store (section 45 and [`ServiceBackend-Security.md`](ServiceBackend-Security.md)).
+
+### Elevated scripts and updates (7)
+
+- **Scripts** run elevated only when approved by hash (section 8, #70).
+- **Updates**: an elevated update downloads, unpacks and runs its batch in a new random folder under `%ProgramData%\MasselGUARD\update\` (SYSTEM + Administrators, trusted owner, `SecureFolders.EnsureDataSub`), no longer in `%TEMP%` (#71). The download is still checked against the release's `.sha256` asset.
+- When elevated, the install folder is taken from the registry, not from `config.json` (`GetInstalledPath`).
+- How to report a vulnerability: [`SECURITY.md`](../SECURITY.md) (#69).
 
 ---
 
@@ -632,6 +660,8 @@ otherwise                               → relaunch with a UAC prompt (declinin
 - `Accent`-coloured downward chevron inside
 
 The icon is only redrawn when `_lastTrayActiveCount` changes - not on the 1-second `StatusTick`.
+
+**DNS badge.** While a DNS profile is applied, `TrayIconHelper.OverlayDnsPip` draws a badge over the icon. A theme can give its shape as an SVG path (`dnsBadgePath`); it is parsed by the pure, CLI-shared `Services/SvgPathReader` (then drawn by `SvgPathParser`), which refuses data that would loop, such as a number after `Z` (`M0 0 Z 1`), or any step that consumes no token, and then the default badge is used (#78, selftest suite `SvgPathReader`).
 
 ---
 
@@ -898,7 +928,7 @@ Route/IP-based split tunneling. Full design in [`SplitTunneling-Design.md`](Spli
 
 **Core math** (`Services/CidrMath.cs`): `ComputeEffectiveAllowedIPs(base, mode, ranges)`. `exclude` = base minus the ranges via per-family CIDR set subtraction (binary block splitting - the standard WireGuard AllowedIPs calculator); `include` = the ranges intersected with the base; `off` = base verbatim. IPv4/IPv6 computed independently, output v4-first and sorted. Pure/unit-testable - covered by `MasselGUARDcli selftest`.
 
-**Backend abstraction** (`Services/SplitTunnelBackend.cs`): `ISplitTunnelBackend` with `RouteBasedBackend` (4.0.0) and a future `WinDivertBackend` (per-app). `ApplyToConfig` reads the first `[Peer]`'s `AllowedIPs`, computes the effective set, and patches it back with `Cli.WireGuardConf.Patch`. Per-app hooks (`OnConnected`/`OnDisconnected`) are no-ops here.
+**Backend abstraction** (`Services/SplitTunnelBackend.cs`): `ISplitTunnelBackend` with `RouteBasedBackend` (4.0.0) and a future `WinDivertBackend` (per-app). `ApplyToConfig` rewrites the `AllowedIPs` of **every** `[Peer]`, each from its own base set (#83; before 7 only the first peer was split), and ignores an inline `# comment` on the line. Per-app hooks (`OnConnected`/`OnDisconnected`) are no-ops here.
 
 **Connect wiring** (`Services/TunnelService.cs`): the rewrite runs **after decrypt, before validation** in `Connect`, so the config that gets validated and written already reflects the split. No-op unless `SplitConfig.HasRouteSplit`; any error fails safe (connects with the original config).
 
@@ -912,13 +942,13 @@ Route/IP-based split tunneling. Full design in [`SplitTunneling-Design.md`](Spli
 
 Rule-driven DNS resolver selection that works **independently of tunnels** ("on Wi-Fi X → DNS Y", plain or DoH). Full design in [`DnsAutomation-Design.md`](DnsAutomation-Design.md); this is the implementation summary.
 
-**Model C - a parallel axis.** On a network change two decisions run side by side: the tunnel action for the primary network (`RuleEngine.EvaluateNetwork`) and the DNS action for each adapter. The DNS precedence is a **pure, CLI-shared** function `Services/DnsPolicy.cs` → `Evaluate(cfg, networkIdentity, now)` returning `DnsResult(None | Apply | Automatic, ProfileId, Reason)`: off (manual mode, or DNS automation or the DNS feature off) → open network → network rules (first in the table) → trusted rule → schedule rule → default. A dangling profile id fails safe to `None`. `RuleEngine.EvaluateDns` wraps it. `DnsPolicy.IsWithinSchedule` is the single schedule-window impl (RuleEngine delegates to it); `DnsPolicy.IsDnsOnly` (empty `Tunnel` + a `DnsProfileId`) is used on the tunnel axis to **skip DNS-only rules**, so such a rule never reads as "disconnect". Covered by the `DnsPolicy` suite of `MasselGUARDcli selftest`.
+**Model C - a parallel axis.** On a network change two decisions run side by side: the tunnel action for the primary network (`RuleEngine.EvaluateNetwork`) and the DNS action for each adapter. The DNS precedence is a **pure, CLI-shared** function `Services/DnsPolicy.cs` → `Evaluate(cfg, networkIdentity, now)` returning `DnsResult(None | Apply | Automatic, ProfileId, Reason)`: off (manual mode, or DNS automation or the DNS feature off) → open network → network rules (first in the table) → trusted rule → schedule rule → default. A dangling profile id fails safe to `None`, and an undecidable Nearby Wi-Fi rule above the first match gives `None` too. `RuleEngine.EvaluateDns` wraps it. `DnsPolicy.IsWithinSchedule` is the single schedule-window impl (RuleEngine delegates to it); for an overnight window the hours after midnight are checked against the day the window **started** (`DnsPolicy.WindowDay`, #81); `DnsPolicy.IsDnsOnly` (empty `Tunnel` + a `DnsProfileId`) is used on the tunnel axis to **skip DNS-only rules**, so such a rule never reads as "disconnect". Covered by the `DnsPolicy` suite of `MasselGUARDcli selftest`.
 
 **Data model** (WPF-free, CLI-globbed): `Models/DnsProfile.cs` - Id/Name, v4+v6 primary/secondary, `Encryption` (`plain`|`doh`|`auto`), `DohTemplate`, `RequireEncryption`, `ListId` (the DNS-list entry it came from); sentinels `NoneId`(`""`)/`AutomaticId`(`__automatic__`); (the old `BuiltInPresets()` was replaced by the DNS server list, see CLAUDE.md "DNS server list"). `TunnelRule.DnsProfileId` attaches DNS to any rule. `AppConfig`: `DnsAutomationEnabled`, `DnsProfiles`, `DefaultDnsProfileId`, `OpenWifiDnsProfileId`, `DnsAddressFamilies` (`both`|`v4`|`v6`). All defaults leave existing behaviour unchanged.
 
 **Application** (`Services/DnsService.cs`, GUI-only): per-interface DNS by adapter GUID → alias via `netsh interface ip[v4|v6] set/add dnsservers` (full System32 path, `ArgumentList`-quoted). **DoH:** encrypted profiles register `netsh dns add encryption server=<ip> dohtemplate=<uri> autoupgrade=yes udpfallback=<no|yes>` per server IP, then set the servers (Windows 11 auto-upgrades to DoH). Gated on Win11 22000+ (`OperatingSystem.IsWindowsVersionAtLeast(10,0,22000)`); a `RequireEncryption` profile on an older build is **refused** (fail-closed), otherwise it downgrades to plain. Well-known resolver IPs carry built-in templates. `ipconfig /flushdns` on each change.
 
-**Resolver ownership.** `ApplyNetworkSnapshot` evaluates DNS for each adapter that appeared or changed and `ApplyPendingDns` applies it to that adapter. A profile the user enabled by hand outranks everything, including a connected tunnel's DNS. Otherwise, while any tunnel is active (`_tunnelOwnsDns`, recomputed in `RefreshTunnelStatus`) the tunnel's own DNS supersedes, so the rule's DNS action is **held** and applied again when the tunnel goes down. `None` restores any prior override (an unmatched network gets its own resolver back). An adapter that disappears gets its original DNS restored.
+**Resolver ownership.** `ApplyNetworkSnapshot` evaluates DNS for each adapter that appeared or changed and `ApplyPendingDns` applies it to that adapter. A profile the user enabled by hand outranks everything, including a connected tunnel's DNS. Otherwise, while any tunnel is active (`_tunnelOwnsDns`, recomputed in `RefreshTunnelStatus`) the tunnel's own DNS supersedes, so the rule's DNS action is **held** and applied again when the tunnel goes down. `None` restores any prior override (an unmatched network gets its own resolver back). An adapter that disappears gets its original DNS restored; when that fails (the adapter is gone, for example an unplugged dock), its saved settings are kept in `dns_state.json` and restored when it returns or at the next start (#77). A failed `netsh` change is logged as a warning, and `netsh` is stopped after 5 s (`Services/ProcessCapture`).
 
 **Lifecycle** (`Services/DnsService` + `%APPDATA%\MasselGUARD\dns_state.json`): the interface's original static/DHCP DNS is snapshotted before the first override (read from the `Tcpip`/`Tcpip6` `NameServer` registry values), and restored on **exit** (`App.OnExit` → `MainViewModel.RestoreDnsOverrides`) and at **startup** after a crash/reboot (`RecoverDnsFromPreviousRun`) - netsh writes persist, so this cleanup is essential.
 

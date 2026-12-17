@@ -1160,7 +1160,7 @@
   "FetchAllSubnets": "All subnets together",
   "FetchSingleSubnet": "Or just one subnet",
   "DiagConnType": "Connection type",
-  "RuleMatchHintConnType": "Matches how the network is connected: over Wi-Fi or over a cable (Ethernet). Combine it with another condition, for example a router that only counts over Wi-Fi.",
+  "RuleMatchHintConnType": "Matches how the network is connected: over Wi-Fi, over a cable (Ethernet) or over mobile broadband. Combine it with another condition, for example a router that only counts over Wi-Fi.",
   "DiagAdapterName": "Adapter name",
   "DiagAdapterDesc": "Adapter description",
   "DiagAdapterMac": "Adapter MAC",

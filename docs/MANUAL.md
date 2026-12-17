@@ -171,7 +171,7 @@ Header **ACTIVITY LOG** with the entry count, columns **Time** | **Event**, and 
 
 ### Footer
 
-Left: run mode (green when Managed). Right: the primary network (Wi-Fi name, or the wired network), the DNS servers in use, a running timed DNS override with its countdown, the **DNS Bypass** item, and the `⚡` default and `🔓` open-network tunnels.
+Left: run mode (green when Managed). Right: the primary network (Wi-Fi name, the wired network, or *Mobile:* for mobile broadband), the DNS servers in use, a running timed DNS override with its countdown, the **DNS Bypass** item, and the `⚡` default and `🔓` open-network tunnels.
 
 ---
 
@@ -184,6 +184,8 @@ Left: run mode (green when Managed). Right: the primary network (Wi-Fi name, or 
 - **✎ Edit** (or double-click) opens the editor for the selected tunnel.
 
 Tunnel configs are stored DPAPI-encrypted in `%APPDATA%\MasselGUARD\tunnels\`.
+
+A config is checked when you save or import it. Comment lines (`# ...`) anywhere, also before `[Interface]`, comments at the end of a line (`Address = 10.0.0.2/32 # home`) and search domains in `DNS` (`DNS = 10.0.0.1, corp.lan`) are accepted. A key that does not decode to 32 bytes is refused with a message that names it.
 
 ### Tunnel names
 
@@ -255,6 +257,7 @@ The **Effective AllowedIPs (preview)** underneath shows *Base* (the `AllowedIPs`
 
 Notes:
 - With a **kill switch** active, *Exclude* ranges are still allowed out over your normal connection, so excluded traffic keeps working while the rest is protected.
+- With **several peers**, every `[Peer]` gets the split, each from its own `AllowedIPs`.
 - Split settings **travel with an export** and are shown by `MasselGUARDcli info <name>`.
 - *Per-app* split (by application instead of IP range) is not available yet.
 
@@ -301,7 +304,7 @@ Rules live in the **Automation** panel on the main window. Every add / edit / de
 
 ### Create a rule from the network you are on
 
-Right-click the **network name in the footer**, or click the **Add current network** button next to **+ Add** in the Automation panel. For each connected network (Wi-Fi and cable) the menu offers **Create rule from this network…**, which opens the rule dialog already filled in with the one condition that identifies it best: the **SSID** on Wi-Fi; on a cable the **DNS suffix**, else the **gateway MAC**, else the **subnet**. A line in the dialog says what was added, and **+ Add condition** combines it with more. You only choose the tunnel and/or DNS profile and press OK.
+Right-click the **network name in the footer**, or click the **Add current network** button next to **+ Add** in the Automation panel. For each connected network (Wi-Fi and cable) the menu offers **Create rule from this network…**, which opens the rule dialog already filled in with the one condition that identifies it best: the **SSID** on Wi-Fi; on a cable the **DNS suffix**, else the **gateway MAC**, else the **subnet**; on mobile broadband *Connection type is Mobile broadband*. A line in the dialog says what was added, and **+ Add condition** combines it with more. You only choose the tunnel and/or DNS profile and press OK.
 
 - If a rule **already matches** the network, the menu offers **Edit rule "X" (position N)…** instead, plus **Create another rule anyway…**.
 - After saving, a note appears when an **earlier** rule also matches that network and so wins (first match wins, top-down); drag the new rule above it to change that.
@@ -312,48 +315,81 @@ Right-click the **network name in the footer**, or click the **Add current netwo
 
 Select a rule and press **Test rule**: a window shows whether its requirement is met **right now**, in one sentence, then line by line what was checked (a tick or a cross for each condition, with what the current network has for it, or the day and time for a schedule rule), what the rule would do (connect a tunnel, disconnect, use a DNS profile) and notes such as "the rule is disabled" or "manual mode is on". The same result is written to the activity log. Nothing is connected or changed, and a rule above this one may still win; use **Advanced test** to see which rule wins for a network you describe.
 
+**Advanced test** (next to Test rule) lets you describe a network, or fetch the one you are on, and shows which rule would win and why, step by step, for the tunnel and for DNS. Nothing is connected or changed and no hit counter moves. With *Nearby Wi-Fi* on, a field takes the Wi-Fi names in range (comma-separated; empty = none in range).
+
 ### Rule dialog fields
 
 | Field | Description |
 |---|---|
-| **Trigger type** | **WiFi network**, **Schedule**, or **Trusted networks (SSIDs)** - see below |
+| **Trigger type** | **Network**, **Schedule**, or **Trusted networks (SSIDs)** - see below |
 | **Name** | Display name - generated from the trigger and tunnel as you type, until you edit it yourself |
-| **WiFi Network (SSID)** | *(WiFi type)* Network name, case-sensitive. **Use Current** fills in the network you're on |
+| **Conditions** | *(Network type)* One or more rows `[is / is not] [match by] [value]`; **all** must hold on the same network. **+ Add condition** adds a row, **Fetch** fills in a value from the networks you are connected to (or have seen). See *Match by* below |
 | **Active days / Start / End** | *(Schedule type)* Days of the week and an `HH:mm` window |
 | **Activate this rule** | *(Trusted type)* When NOT on a trusted network, or when on one |
 | **WireGuard Tunnel** | The tunnel to activate. Leave blank to **disconnect** all tunnels |
-| **DNS profile** | Optionally apply a DNS profile too. Leave the tunnel blank for a **DNS-only** rule |
+| **DNS profile** | Optionally apply a DNS profile too. Leave the tunnel blank and pick a profile for a **DNS-only** rule: it changes DNS and leaves the tunnel alone |
 | **Times triggered** | The hit counter, with **(Re)set counter** (type `0` to clear) |
+
+**Match by** (Network type):
+
+| Match by | Matches |
+|---|---|
+| **Wi-Fi SSID** | The Wi-Fi network name (case-sensitive). Names like "Guest" are reused by many networks |
+| **DNS suffix** | A network that hands out this DNS suffix, over cable or Wi-Fi (subdomains match too) |
+| **Gateway MAC** | The MAC address of the network's router: the best choice for a network you own |
+| **Subnet** | One or more CIDR ranges (`10.20.0.0/16, fd00:1::/64`); any of them fits. Many home networks share `192.168.1.0/24`, so use it as a last resort |
+| **Connection type** | **Wi-Fi**, **Wired** or **Mobile broadband** (a built-in LTE/5G modem). Combine it with another condition |
+| **Adapter name / description / MAC** | One specific network card of this PC (for example a dock's). PC-specific, so not useful in a shared preset |
+| **Nearby Wi-Fi** | A Wi-Fi network that is **in range**, connected or not. Only offered when *Nearby Wi-Fi networks in rules* is on in Settings → Automation; see [Nearby Wi-Fi](#nearby-wi-fi) |
+
+Use **is not** to exclude a network. For OR, add another rule: the first matching row in the table wins. Windows' own VPN (PPP) connections and other virtual adapters, MasselGUARD's own tunnels included, are never treated as a network.
 
 ### Trigger types
 
-- **WiFi network** - fires when you join that exact named network.
-- **Schedule** - fires during a day-of-week + time window (e.g. Work 09:00-18:00, Mon-Fri). Checked on a one-minute timer, independent of Wi-Fi changes; overnight windows such as 22:00-06:00 work.
-- **Trusted networks** - reacts to your trusted-SSID list (Settings → Automation), in **one of two directions**:
+- **Network** - fires when the primary network matches all the rule's conditions (Wi-Fi, cable or mobile broadband).
+- **Schedule** - fires during a day-of-week + time window (e.g. Work 09:00-18:00, Mon-Fri). Checked on a one-minute timer, independent of network changes. Overnight windows such as 22:00-06:00 work, and the hours after midnight belong to the day the window **started**: a Monday to Friday 22:00-06:00 rule also runs on Saturday until 06:00 (Friday's night), but not on Monday until 06:00. **Test rule** says which day a night belongs to.
+- **Trusted networks** - reacts to your trusted-networks list (Settings → Automation), in **one of two directions**:
     - **When NOT on a trusted network** - e.g. a **full tunnel** on public Wi-Fi.
     - **When on a trusted network** - e.g. a **split tunnel** at home or work.
 
     A trusted rule acts **only on its own side**; the other side falls through to your other rules and the default action. Add two trusted rules to cover both directions.
 
+### DNS-only rules
+
+A rule with a **DNS profile** and **no tunnel** only changes DNS. It takes no part in the tunnel decision: the active tunnel stays up, and the next matching rule, the trusted-network rules or the default action decide the tunnel as if the DNS-only rule were not there. The Automation panel shows **-** in its Action column. A rule with neither a tunnel nor a DNS profile is a **disconnect** rule.
+
+### Nearby Wi-Fi
+
+With **Nearby Wi-Fi networks in rules** turned on (Settings → Automation, off by default), a rule can check that a Wi-Fi network is **in range**, and the trusted list accepts `nearby:<name>` entries. Typical use: on a cable at your desk, treat the place as trusted when the office Wi-Fi is in range, which a cable alone cannot show.
+
+- The list of networks in range is read about once a minute, and only while a rule or trusted entry uses it. Only the names your rules ask about are kept.
+- **Needs Location:** recent Windows 11 versions only give apps the list of nearby networks when Location is on (Settings → Privacy & security → Location, including *Let desktop apps access your location*). The setting and the log say so when the list cannot be read.
+- **Unknown means no change:** when the list cannot be read (Location off, Wi-Fi radio off, no Wi-Fi adapter) the condition is unknown. A rule above the first match that depends on it, and the trusted-network rules when a `nearby:` entry is the only one that could match, change nothing: lower rules and the default action are **not** used instead.
+- **Weaker proof than a router MAC:** anyone can name a hotspot after your network. Use it together with another condition.
+- With the setting off, rules that use it stay in the list, dimmed, and are not used.
+- Not used by the background service while no window is open (it cannot read the list), or while no network is connected.
+
 ### Rule evaluation order
 
-On every Wi-Fi change the engine walks these steps and **stops at the first match**:
+On every change of the primary network the engine walks these steps and **stops at the first match**:
 
 1. **Manual mode** - if automation is off, nothing happens.
 2. **Open network protection** - on a passwordless network with a tunnel assigned, that tunnel is activated.
-3. **WiFi rules** - an enabled rule whose SSID equals the current network (list order; first match wins).
+3. **Network rules** - the first enabled rule, top-down in the table, whose conditions all hold. DNS-only rules are skipped here. If a rule **above** it cannot be checked (Nearby Wi-Fi unknown), nothing changes.
 4. **Trusted-network rules** - each enabled trusted rule in list order; it matches only when the current network is on **its** side of the list.
 5. **Default action** - the fallback.
 
-Schedule rules run on their own timer. When Wi-Fi drops **entirely**, only *Default action = Disconnect* applies. DNS follows the same order on its own axis (see [§9](#9-dns-automation)), so a rule's tunnel and its DNS profile are independent.
+Schedule rules run on their own timer. When the network drops **entirely**, only *Default action = Disconnect* applies. DNS follows the same order on its own axis, per connected adapter (see [§9](#9-dns-automation)), so a rule's tunnel and its DNS profile are independent.
+
+When a rule connects a tunnel and the connect fails (the server name cannot be looked up yet, a captive portal is in the way), it is tried again; see [A failed automatic connect](#a-failed-automatic-connect).
 
 #### Default action vs. Trusted networks
 
 | | **Default action** | **Trusted-network rule** |
 |---|---|---|
-| Decides based on | Nothing - same result for every unmatched network | Whether the SSID is on your trusted list (and the rule's direction) |
+| Decides based on | Nothing - same result for every unmatched network | Whether the network is on your trusted list (and the rule's direction) |
 | Fires on | Every unmatched network | Only its side (on-list *or* not-on-list) |
-| Runs when Wi-Fi drops completely | Yes | No (no SSID to classify) |
+| Runs when the network drops completely | Yes | No (no network to classify) |
 
 A common setup: one *not-on-list → full tunnel* rule ("VPN everywhere except home and office"); add an *on-list → split tunnel* rule to bring a different tunnel up at home or work.
 
@@ -546,7 +582,10 @@ The rules themselves are on the main window; this page holds the settings around
 
 - **Default Action** - Do nothing / Disconnect all tunnels / Activate tunnel
 - **Open Network Protection** - the tunnel for passwordless Wi-Fi
-- **Trusted networks (SSIDs)** - one SSID per line; **Add current WiFi network** appends the one you're on. Used by *Trusted networks* rules
+- **Trusted networks (SSIDs)** - one entry per line; **Add current WiFi network** appends the one you're on. A bare name is a Wi-Fi SSID; `suffix:corp.example.com`, `mac:aa:bb:cc:00:11:22` and `subnet:10.20.0.0/16` match a network by DNS suffix, router MAC or subnet, and `nearby:OfficeWiFi` (with *Nearby Wi-Fi* on) trusts the place while that Wi-Fi is in range. Used by *Trusted networks* rules
+- **Primary network** - when Wi-Fi and a cable (or mobile broadband) are connected at the same time, which one decides the tunnel: *Follow Windows (best default route)*, the default, *Prefer wired* or *Prefer Wi-Fi*. On a tie, wired comes before Wi-Fi and Wi-Fi before mobile broadband. DNS rules apply to every connected adapter
+- **Simple Wi-Fi mode** - only Wi-Fi networks are considered, so a docked cable never takes over, and only rules with one Wi-Fi name condition are used; other rules stay in the list, dimmed
+- **Nearby Wi-Fi networks in rules** - off by default. Lets a rule check whether a Wi-Fi network is in range, see [Nearby Wi-Fi](#nearby-wi-fi). The card warns that it needs Windows Location and that a network name is weak proof, and shows the current problem when the list cannot be read
 - **Keep automation running when MasselGUARD is closed** - needs the [background service](#37-background-service). While no window is open the service keeps applying your rules (tunnel and DNS); closing MasselGUARD then leaves tunnels and the kill switch in place. Off by default.
 - **Display** - the switch that shows the Automation panel on the main window, and *Show Rules column*, which removes the Rules column from both the tunnel list and the DNS profile list
 
@@ -765,16 +804,16 @@ Settings → WireGuard → **Auto-reconnect**:
 [AutoReconnect] 'WorkVPN' reconnected successfully.
 ```
 
-### A failed automatic connect
-
-Separate from the above, and always on: when an Automation rule (or the default action) connects a tunnel and the connect **fails**, it is tried again after 5 s, 10 s, 20 s and so on, up to every 5 minutes, for as long as you stay on that network. It stops when the tunnel connects, when the automation makes a new decision, on another network, in Manual mode, or when you connect or disconnect a tunnel yourself. The log shows `Automation: could not connect WorkVPN; trying again in 5 s (attempt 2).` The background service does the same while the window is closed (*Keep automation running*).
-
 ```
 [AutoReconnect] 'WorkVPN' dropped - reconnecting in 5s (attempt 1/3)…
 [AutoReconnect] 'WorkVPN' - attempt 1 failed.
 [AutoReconnect] 'WorkVPN' dropped - reconnecting in 10s (attempt 2/3)…
 [AutoReconnect] 'WorkVPN' - giving up after 3 attempts.
 ```
+
+### A failed automatic connect
+
+Separate from the above, and always on: when an Automation rule (or the default action) connects a tunnel and the connect **fails**, it is tried again after 5 s, 10 s, 20 s and so on, up to every 5 minutes, for as long as you stay on that network. It stops when the tunnel connects, when the automation makes a new decision, on another network, in Manual mode, or when you connect or disconnect a tunnel yourself. The log shows `Automation: could not connect WorkVPN; trying again in 5 s (attempt 2).` The background service does the same while the window is closed (*Keep automation running*).
 
 ---
 
@@ -870,7 +909,16 @@ Use its title-bar button, or Settings → General → Features. Each button can 
 How many times a rule has fired, kept across restarts. Change it with **(Re)set counter** in the rule dialog.
 
 **How does auto-reconnect work?**
-After an unexpected drop it retries after 5 s, 10 s and 15 s, then gives up. Every step is logged. Intentional disconnects are never retried.
+After an unexpected drop it retries after 5 s, 10 s and 15 s, then gives up. Every step is logged. Intentional disconnects are never retried. A connect started by a rule that **fails** is tried again separately, from 5 s up to every 5 minutes, while you stay on that network ([§30](#a-failed-automatic-connect)).
+
+**MasselGUARD says my settings file could not be read.**
+`config.json` is damaged (for example after a crash, a full disk or a hand edit). MasselGUARD keeps it as `config.json.damaged-<date>` in `%APPDATA%\MasselGUARD\` and asks: **Quit** (repair or restore the file yourself, then start again) or **Start with defaults** (your tunnels, rules and DNS profiles are then gone from MasselGUARD, but the copy stays). Nothing is saved over the damaged file until you choose. The command line stops with a message (exit code 1). Settings are written to a temporary file first, so a crash during a save no longer damages the file.
+
+**My pre/post script no longer runs after updating to 7.**
+Without the background service a script only runs when it was approved: open the tunnel in the editor and save it once. See [§24](#24-prepost-scripts).
+
+**A rule with "Nearby Wi-Fi" does nothing.**
+Turn on Location in Windows (Settings → Privacy & security → Location, including desktop apps) and check that the Wi-Fi radio is on. While the list of nearby networks cannot be read the rule changes nothing on purpose; Settings → Automation shows the current problem.
 
 **The Auto-reconnect or Kill switch toggle is greyed out in the tunnel editor.**
 It shows *(controlled globally)* when that mode is **Always** in Settings → WireGuard. The auto-reconnect toggle is hidden when its mode is **Off**.
@@ -964,7 +1012,7 @@ MasselGUARD can do its privileged work (connecting tunnels, changing DNS, the ki
 **What changes when it runs**
 - Actions that really need administrator rights while the app is unelevated (installing, updating an installed copy, orphaned-service removal, the DNS-leak policy) offer to restart MasselGUARD as administrator; repeat the action there.
 - *Start with Windows* becomes a per-user startup entry (no approval needed); MasselGUARD waits a few seconds for the service at logon.
-- With *Keep automation running* on, the service takes over a few seconds after the last window closes (or at once when you exit) and hands back when a window opens. It applies tunnel and DNS rules only; it records no history, shows no notifications, applies no data caps or schedule rules and does not run your pre/post connect scripts.
+- With *Keep automation running* on, the service takes over a few seconds after the last window closes (or at once when you exit) and hands back when a window opens. It applies tunnel and DNS rules only; it records no history, shows no notifications, applies no data caps or schedule rules and does not run your pre/post connect scripts. It does try a failed automatic connect again, and keeps the kill switch mode **Always** block in place. *Nearby Wi-Fi* conditions are unknown there (the service cannot read the list), so rules that depend on them change nothing.
 
 **Who may use it** - Administrators, and the users an administrator lists: the user who installed it, plus `MasselGUARDcli service allow --user DOMAIN\name` (`deny` removes, `users` lists). Stored tunnels and the keep-running automation belong to the user who created them; another user cannot overwrite them.
 

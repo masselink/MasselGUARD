@@ -1160,7 +1160,7 @@
   "FetchAllSubnets": "Todas as sub-redes juntas",
   "FetchSingleSubnet": "Ou apenas uma sub-rede",
   "DiagConnType": "Tipo de conexão",
-  "RuleMatchHintConnType": "Corresponde a como a rede está conectada: por Wi-Fi ou por cabo (Ethernet). Combine com outra condição, por exemplo um roteador que só vale por Wi-Fi.",
+  "RuleMatchHintConnType": "Corresponde a como a rede está conectada: por Wi-Fi, por cabo (Ethernet) ou por banda larga móvel. Combine com outra condição, por exemplo um roteador que só vale por Wi-Fi.",
   "DiagAdapterName": "Nome do adaptador",
   "DiagAdapterDesc": "Descrição do adaptador",
   "DiagAdapterMac": "MAC do adaptador",

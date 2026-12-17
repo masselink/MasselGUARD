@@ -1160,7 +1160,7 @@
   "FetchAllSubnets": "すべてのサブネットをまとめて",
   "FetchSingleSubnet": "または1つのサブネットのみ",
   "DiagConnType": "接続の種類",
-  "RuleMatchHintConnType": "ネットワークの接続方法(Wi-Fiか有線のEthernet)に一致します。別の条件と組み合わせて使います。たとえば、Wi-Fi経由のときだけ有効なルーターなどです。",
+  "RuleMatchHintConnType": "ネットワークの接続方法(Wi-Fi、有線のEthernet、モバイル ブロードバンド)に一致します。別の条件と組み合わせて使います。たとえば、Wi-Fi経由のときだけ有効なルーターなどです。",
   "DiagAdapterName": "アダプター名",
   "DiagAdapterDesc": "アダプターの説明",
   "DiagAdapterMac": "アダプターのMAC",

@@ -270,6 +270,12 @@ Every new string → **all 12** `lang/*.json`, validated with `JsonDocument.Pars
 
 Steps 1–3 are independently `dotnet build`-verifiable and testable before any XAML.
 
+**Changes in 7 (Dual-stack Dolphin):**
+- **DNS-only rules leave the tunnel alone** (#76). A regression had made a DNS-only rule disconnect the active tunnel and stop the rules below it, the trusted rules and the default action from deciding the tunnel. `RuleEngine` now skips DNS-only network, trusted and schedule rules for the tunnel decision; the rules table shows `-` as the action and the generated name gets `-> DNS only`. A rule with neither a tunnel nor a DNS profile still disconnects.
+- **Restore on a missing adapter** (#77). When the original DNS of an adapter cannot be restored (an unplugged dock or USB adapter), `DnsService` keeps its saved settings in `dns_state.json` and restores them when the adapter returns or at the next start. A failed change is logged as a warning instead of "applied"; `netsh` runs through `Services/ProcessCapture` and is stopped after 5 s.
+- **Overnight schedules** (#81). The hours after midnight of a window such as 22:00-06:00 are checked against the day the window started (`DnsPolicy.WindowDay`), for DNS and tunnel rules alike; the rule test explains it.
+- **Nearby Wi-Fi** (#86). An undecidable nearby rule above the first match gives `None` (no change) on the DNS axis too, see [`NetworkIdentity-Design.md`](NetworkIdentity-Design.md) section 13.
+
 ---
 
 ## 14. Open decisions (resolve during implementation)

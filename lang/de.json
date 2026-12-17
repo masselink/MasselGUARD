@@ -1160,7 +1160,7 @@
   "FetchAllSubnets": "Alle Subnetze zusammen",
   "FetchSingleSubnet": "Oder nur ein Subnetz",
   "DiagConnType": "Verbindungsart",
-  "RuleMatchHintConnType": "Passt auf die Art der Verbindung: über WLAN oder per Kabel (Ethernet). Kombinieren Sie es mit einer weiteren Bedingung, zum Beispiel ein Router, der nur über WLAN gilt.",
+  "RuleMatchHintConnType": "Passt auf die Art der Verbindung: über WLAN, per Kabel (Ethernet) oder über Mobilfunk. Kombinieren Sie es mit einer weiteren Bedingung, zum Beispiel ein Router, der nur über WLAN gilt.",
   "DiagAdapterName": "Adaptername",
   "DiagAdapterDesc": "Adapterbeschreibung",
   "DiagAdapterMac": "Adapter-MAC",

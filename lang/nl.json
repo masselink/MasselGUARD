@@ -1160,7 +1160,7 @@
   "FetchAllSubnets": "Alle subnetten samen",
   "FetchSingleSubnet": "Of slechts één subnet",
   "DiagConnType": "Verbindingstype",
-  "RuleMatchHintConnType": "Komt overeen met hoe het netwerk verbonden is: via wifi of via een kabel (Ethernet). Combineer het met een andere voorwaarde, bijvoorbeeld een router die alleen via wifi telt.",
+  "RuleMatchHintConnType": "Komt overeen met hoe het netwerk verbonden is: via wifi, via een kabel (Ethernet) of via mobiel breedband. Combineer het met een andere voorwaarde, bijvoorbeeld een router die alleen via wifi telt.",
   "DiagAdapterName": "Adaptername",
   "DiagAdapterDesc": "Adapterbeschrijving",
   "DiagAdapterMac": "Adapter-MAC",

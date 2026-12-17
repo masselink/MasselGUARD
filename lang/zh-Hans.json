@@ -1160,7 +1160,7 @@
   "FetchAllSubnets": "所有子网一起",
   "FetchSingleSubnet": "或仅一个子网",
   "DiagConnType": "连接类型",
-  "RuleMatchHintConnType": "匹配网络的连接方式:通过 Wi-Fi 或通过网线(以太网)。可与其他条件组合,例如仅在 Wi-Fi 下才算数的路由器。",
+  "RuleMatchHintConnType": "匹配网络的连接方式:通过 Wi-Fi、网线(以太网)或移动宽带。可与其他条件组合,例如仅在 Wi-Fi 下才算数的路由器。",
   "DiagAdapterName": "适配器名称",
   "DiagAdapterDesc": "适配器描述",
   "DiagAdapterMac": "适配器 MAC",
