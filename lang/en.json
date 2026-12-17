@@ -430,7 +430,7 @@
   "SettingsAutoReconnectModeTitle": "Auto-reconnect",
   "SettingsAutoReconnectModeDesc": "Choose when auto-reconnect is active. Per tunnel = each tunnel controls its own setting. Always = every tunnel reconnects regardless of the per-tunnel toggle.",
   "SettingsKillSwitchModeTitle": "Kill switch",
-  "SettingsKillSwitchModeDesc": "Choose when the kill switch is active. Per tunnel = each tunnel controls its own setting. Always = kill switch is on for every tunnel, ignoring the per-tunnel toggle.",
+  "SettingsKillSwitchModeDesc": "Choose when the kill switch is active. Per tunnel = each tunnel controls its own setting. Always = kill switch is on for every tunnel, ignoring the per-tunnel toggle. Always also blocks traffic outside a tunnel while none is connected (from startup, after a failed connect or a disconnect), until a tunnel connects.",
   "SettingsModeOff": "Off",
   "SettingsModePerTunnel": "Per tunnel",
   "SettingsModeAlways": "Always",

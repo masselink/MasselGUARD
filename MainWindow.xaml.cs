@@ -229,6 +229,9 @@ namespace MasselGUARD
 
             // Remove any stale kill-switch firewall rules left from a previous crash
             KillSwitchSvc.CleanupStaleRules();
+            // Kill switch mode "Always": block traffic outside a tunnel from startup (issue #75), and follow the setting.
+            ApplyStandingBlock();
+            ConfigSvc.ConfigChanged += ApplyStandingBlock;
 
             // Log level from config
             LogSvc.SetLevel(ConfigSvc.Config.LogLevelSetting);
@@ -1096,6 +1099,7 @@ namespace MasselGUARD
             if (sender is Button btn &&
                 btn.DataContext is TunnelEntryViewModel entry)
             {
+                _vm.CancelAutomationRetry();   // a choice by hand wins over a pending automatic retry
                 if (entry.IsActive)
                 {
                     entry.DisconnectCommand.Execute(null);
@@ -1466,6 +1470,29 @@ namespace MasselGUARD
         /// <summary>True when closing the window should leave tunnels and the kill switch in place because the
         /// service continues the automation.</summary>
         public bool ServiceKeepsAutomation => Backend.IsService && Backend.Automation != null && ConfigSvc.Config.HeadlessAutomation;
+
+        private bool? _standingBlock;   // what ApplyStandingBlock last asked the firewall for (null = nothing yet)
+
+        /// <summary>Kill switch mode "Always" (issue #75): keeps the firewall block in place while no tunnel is
+        /// connected, so a failed connect or the time before the first one never leaves traffic open. Follows the
+        /// settings (mode, tunnels on, a local tunnel to connect); the exit path lifts it with everything else.</summary>
+        private void ApplyStandingBlock()
+        {
+            bool want = Services.KillSwitchService.WantsHold(ConfigSvc.Config);
+            if (_standingBlock == want) return;
+            _standingBlock = want;
+            var ks = KillSwitchSvc;
+            // A firewall (or service) call: keep it off the UI thread.
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try
+                {
+                    if (want) ks.Hold();
+                    else ks.ReleaseHold();   // also at startup: a block left by an earlier run in mode Always
+                }
+                catch (Exception ex) { LogSvc.Warn($"[KillSwitch] {ex.Message}"); }
+            });
+        }
 
         private void StartAutomationSync()
         {

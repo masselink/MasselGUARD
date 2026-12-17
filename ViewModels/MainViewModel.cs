@@ -155,7 +155,7 @@ namespace MasselGUARD.ViewModels
 
             // Status poll
             _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            _timer.Tick += (_, _) => { RefreshTunnelStatus(); CheckSchedules(); CheckDnsTemp(); CheckEndpoints(); StatusTick?.Invoke(); };
+            _timer.Tick += (_, _) => { RefreshTunnelStatus(); CheckSchedules(); CheckDnsTemp(); CheckEndpoints(); CheckAutoConnectRetry(); StatusTick?.Invoke(); };
             _timer.Start();
 
             // WiFi events are handled by MainWindow which calls InitialWifiCheck()
@@ -1131,6 +1131,7 @@ namespace MasselGUARD.ViewModels
         private void ApplyRuleResult(RuleEngine.RuleResult result)
         {
             if (result.Action == RuleEngine.ActionKind.None) return;
+            CancelAutomationRetry();   // a new decision replaces a retry of the old one
 
             _log.Info($"Automation: {result.Reason}");
 
@@ -1204,10 +1205,7 @@ namespace MasselGUARD.ViewModels
                 t.DisconnectCommand.Execute(null);
 
             if (!target.IsActive)
-            {
-                target.PendingConnectSource = reason;   // tag source for history
-                target.ConnectCommand.Execute(null);
-            }
+                _ = AutoConnectAsync(target, reason);
 
             if (_config.Config.ShowTrayPopupOnSwitch && !repeat)
             {
@@ -1232,6 +1230,71 @@ namespace MasselGUARD.ViewModels
                         DurationMs = ms,
                     });
             }
+        }
+
+        // ── Retry of a failed automatic connect (issue #75) ─────────────────────
+
+        private readonly ConnectRetry _autoRetry = new();
+        private int  _autoRetryGen;    // bumped by every new decision and manual action: a connect still in flight for an older one must not plan a retry
+        private bool _autoRetryBusy;
+
+        /// <summary>Ends a pending retry. Called for every new automation decision and when the user connects or
+        /// disconnects a tunnel by hand (their choice wins over the automation's).</summary>
+        public void CancelAutomationRetry()
+        {
+            _autoRetryGen++;
+            if (_autoRetry.IsPending) _log.Info($"Automation: no longer retrying {_autoRetry.Tunnel}.");
+            _autoRetry.Clear();
+        }
+
+        /// <summary>The automatic connect of <paramref name="target"/>; a failure is tried again with growing waits.</summary>
+        private async System.Threading.Tasks.Task AutoConnectAsync(TunnelEntryViewModel target, string reason)
+        {
+            if (!target.IsAvailable) return;
+            int gen = _autoRetryGen;
+            target.PendingConnectSource = reason;   // tag source for history
+            await target.ConnectAsync();
+            if (target.IsActive || gen != _autoRetryGen) return;
+            PlanAutoRetry(target.Name, reason);
+        }
+
+        private void PlanAutoRetry(string tunnel, string reason)
+        {
+            var wait = _autoRetry.Failed(tunnel, reason, NetworkMatcher.HistoryKey(_lastSnapshot.Primary), DateTime.UtcNow);
+            _log.Warn($"Automation: could not connect {tunnel}; trying again in {(int)wait.TotalSeconds} s (attempt {_autoRetry.Failures + 1}).");
+        }
+
+        /// <summary>Every second: the next attempt of a failed automatic connect, while its decision still stands.</summary>
+        private async void CheckAutoConnectRetry()
+        {
+            if (_autoRetryBusy || !_autoRetry.IsDue(DateTime.UtcNow)) return;
+            var cfg = _config.Config;
+            var target = TunnelList.FirstOrDefault(t => string.Equals(t.Name, _autoRetry.Tunnel, StringComparison.OrdinalIgnoreCase));
+            // Manual mode, another network (it brings its own decision), the tunnel gone or unavailable, or a tunnel
+            // already up (this one after all, or another one): nothing left to retry.
+            if (cfg.ManualMode || !_autoRetry.SameNetwork(NetworkMatcher.HistoryKey(_lastSnapshot.Primary)) || _lastSnapshot.IsEmpty
+                || target == null || !target.IsAvailable || TunnelList.Any(t => t.IsActive || t.IsConnecting))
+            { _autoRetry.Clear(); return; }
+            if (CapKillState(target) != null)
+            {
+                _log.Info($"Automation: {target.Name} is over its data cap - not retrying.");
+                _autoRetry.Clear();
+                return;
+            }
+
+            int gen = _autoRetryGen;
+            string reason = _autoRetry.Reason;
+            _autoRetryBusy = true;
+            try
+            {
+                _log.Info($"Automation: connecting {target.Name} again (attempt {_autoRetry.Failures + 1}).");
+                target.PendingConnectSource = reason;
+                await target.ConnectAsync();
+            }
+            finally { _autoRetryBusy = false; }
+            if (gen != _autoRetryGen) return;   // a new decision or a manual action came in meanwhile
+            if (target.IsActive) { _log.Ok($"Automation: connected {target.Name} after {_autoRetry.Failures} failed attempt(s)."); _autoRetry.Clear(); }
+            else PlanAutoRetry(target.Name, reason);
         }
 
         // ── DNS automation (parallel axis) ────────────────────────────────────

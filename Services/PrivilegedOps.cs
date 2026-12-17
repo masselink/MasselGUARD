@@ -31,6 +31,15 @@ namespace MasselGUARD.Services
         void Disable(string tunnelName);
         void DisableAll();
         void CleanupStaleRules();
+        /// <summary>Kill switch mode "Always" (issue #75): block traffic outside a tunnel even while no tunnel
+        /// is connected, so a failed or slow connect never leaves traffic open. Kept until <see cref="ReleaseHold"/>.</summary>
+        void Hold();
+        /// <summary>Ends <see cref="Hold"/>; the block goes only when no tunnel has kill-switch rules either.</summary>
+        void ReleaseHold();
+        /// <summary>Lets a tunnel's server address out BEFORE its connect, when the block is already in place
+        /// (a hold, or another tunnel's kill switch), so the first handshake is not dropped. Does nothing
+        /// without a block; after a failed connect, <see cref="Disable"/> removes it again.</summary>
+        void AllowEndpoint(string tunnelName, string? endpointIp);
     }
 
     /// <summary>Per-interface DNS overrides.</summary>
@@ -155,6 +164,9 @@ namespace MasselGUARD.Services
         public void Disable(string tunnelName) => Calls.Add($"ks.disable {tunnelName}");
         public void DisableAll() => Calls.Add("ks.disableall");
         public void CleanupStaleRules() => Calls.Add("ks.cleanup");
+        public void Hold() => Calls.Add("ks.hold");
+        public void ReleaseHold() => Calls.Add("ks.release");
+        public void AllowEndpoint(string tunnelName, string? endpointIp) => Calls.Add($"ks.allowendpoint {tunnelName} {endpointIp ?? "-"}");
 
         public IEnumerable<Guid> OverriddenGuids => _overrides.ToList();
         public bool HasOverride(Guid g) => _overrides.Contains(g);

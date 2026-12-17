@@ -430,7 +430,7 @@
   "SettingsAutoReconnectModeTitle": "自动重连",
   "SettingsAutoReconnectModeDesc": "选择自动重连何时生效。按隧道 = 每个隧道控制自己的设置。始终 = 每个隧道都会重连，无论按隧道开关如何。",
   "SettingsKillSwitchModeTitle": "Kill switch",
-  "SettingsKillSwitchModeDesc": "选择 Kill switch 何时生效。按隧道 = 每个隧道控制自己的设置。始终 = 对每个隧道都启用 Kill switch，忽略按隧道开关。",
+  "SettingsKillSwitchModeDesc": "选择 Kill switch 何时生效。按隧道 = 每个隧道控制自己的设置。始终 = 对每个隧道都启用 Kill switch，忽略按隧道开关。“始终”还会在没有隧道连接时（从启动起，以及连接失败或断开后）阻止隧道外的流量，直到有隧道连接。",
   "SettingsModeOff": "关闭",
   "SettingsModePerTunnel": "按隧道",
   "SettingsModeAlways": "始终",

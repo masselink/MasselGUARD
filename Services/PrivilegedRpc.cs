@@ -340,6 +340,8 @@ namespace MasselGUARD.Services
                     return new RpcResponse { Ok = true };
                 case "ks.disableall": _ks.DisableAll(); return new RpcResponse { Ok = true };
                 case "ks.cleanup":    _ks.CleanupStaleRules(); return new RpcResponse { Ok = true };
+                case "ks.hold":       _ks.Hold();        return new RpcResponse { Ok = true };
+                case "ks.release":    _ks.ReleaseHold(); return new RpcResponse { Ok = true };
 
                 case "dns.apply":
                     if ((err = RpcValidator.Guid(r.Guid, out g) ?? RpcValidator.Families(r.Families) ?? RpcValidator.Profile(r.Profile)) != null) return RpcResponse.Fail(err);
@@ -681,6 +683,10 @@ namespace MasselGUARD.Services
         public void Disable(string tunnelName) => Fire(new RpcRequest { Op = "ks.disable", Name = tunnelName });
         public void DisableAll() => Fire(new RpcRequest { Op = "ks.disableall" });
         public void CleanupStaleRules() => Fire(new RpcRequest { Op = "ks.cleanup" });
+        public void Hold() => Fire(new RpcRequest { Op = "ks.hold" });
+        public void ReleaseHold() => Fire(new RpcRequest { Op = "ks.release" });
+        // A connect in service mode goes through the service (ConnectStored), which lets the endpoint out itself.
+        public void AllowEndpoint(string tunnelName, string? endpointIp) { }
 
         // DNS
         public bool HasOverride(Guid g) => Flag(new RpcRequest { Op = "dns.has", Guid = g.ToString() });
@@ -795,6 +801,8 @@ namespace MasselGUARD.Services
             fake.KillSwitchProblem = "not blocked";
             Check(disp.Handle(new RpcRequest { Op = "ks.enable", Name = "t1", Endpoint = "203.0.113.5" }) is { Ok: false, Error: "not blocked" }, "dispatch: ks problem returned to the caller");
             fake.KillSwitchProblem = null;
+            Check(disp.Handle(new RpcRequest { Op = "ks.hold" }).Ok && fake.Calls.Contains("ks.hold"), "dispatch: ks hold (kill switch mode Always)");
+            Check(disp.Handle(new RpcRequest { Op = "ks.release" }).Ok && fake.Calls.Contains("ks.release"), "dispatch: ks release");
 
             // DNS hold ops
             {

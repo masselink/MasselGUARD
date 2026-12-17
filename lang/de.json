@@ -430,7 +430,7 @@
   "SettingsAutoReconnectModeTitle": "Automatisch neu verbinden",
   "SettingsAutoReconnectModeDesc": "Legen Sie fest, wann das automatische Neuverbinden aktiv ist. Pro Tunnel = jeder Tunnel steuert seine eigene Einstellung. Immer = jeder Tunnel verbindet sich neu, unabhängig von der Einstellung pro Tunnel.",
   "SettingsKillSwitchModeTitle": "Kill switch",
-  "SettingsKillSwitchModeDesc": "Legen Sie fest, wann der Kill switch aktiv ist. Pro Tunnel = jeder Tunnel steuert seine eigene Einstellung. Immer = der Kill switch ist für jeden Tunnel aktiv und ignoriert die Einstellung pro Tunnel.",
+  "SettingsKillSwitchModeDesc": "Legen Sie fest, wann der Kill switch aktiv ist. Pro Tunnel = jeder Tunnel steuert seine eigene Einstellung. Immer = der Kill switch ist für jeden Tunnel aktiv und ignoriert die Einstellung pro Tunnel. Immer blockiert außerdem den Verkehr außerhalb eines Tunnels, solange keiner verbunden ist (ab dem Start, nach einer fehlgeschlagenen Verbindung oder einer Trennung), bis ein Tunnel verbunden ist.",
   "SettingsModeOff": "Aus",
   "SettingsModePerTunnel": "Pro Tunnel",
   "SettingsModeAlways": "Immer",

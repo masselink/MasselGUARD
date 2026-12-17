@@ -411,7 +411,7 @@
   "SettingsAutoReconnectModeTitle": "自動再接続",
   "SettingsAutoReconnectModeDesc": "自動再接続を有効にするタイミングを選択します。トンネルごと = 各トンネルが個別に設定。常に = トンネルごとの設定に関係なくすべて再接続。",
   "SettingsKillSwitchModeTitle": "Kill switch",
-  "SettingsKillSwitchModeDesc": "Kill switch を有効にするタイミングを選択します。トンネルごと = 各トンネルが個別に設定。常に = すべてのトンネルで Kill switch を強制（トンネルごとの設定は無視）。",
+  "SettingsKillSwitchModeDesc": "Kill switch を有効にするタイミングを選択します。トンネルごと = 各トンネルが個別に設定。常に = すべてのトンネルで Kill switch を強制（トンネルごとの設定は無視）。 「常に」は、トンネルが接続されていない間（起動時から、接続失敗後や切断後も）トンネル外の通信をブロックし、トンネルが接続されるまで続けます。",
   "SettingsModeOff": "オフ",
   "SettingsModePerTunnel": "トンネルごと",
   "SettingsModeAlways": "常に",

@@ -458,6 +458,7 @@ namespace MasselGUARD.Cli
             var (bpPass,   bpFail,   bpFailures)   = Services.BypassPlan.RunSelfTest();
             var (ifPass,   ifFail,   ifFailures)   = Services.InstallFiles.RunSelfTest();
             var (haPass,   haFail,   haFailures)   = Services.HeadlessPlanner.RunSelfTest();
+            var (crPass,   crFail,   crFailures)   = Services.ConnectRetry.RunSelfTest();
             var (sfPass,   sfFail,   sfFailures)   = Services.SecureFolders.RunSelfTest();
             var (ucPass,   ucFail,   ucFailures)   = UpdateChecker.RunSelfTest();
             var (bcPass,   bcFail,   bcFailures)   = Services.BypassClient.RunSelfTest();
@@ -493,6 +494,7 @@ namespace MasselGUARD.Cli
             foreach (var f in bpFailures)   CliOutput.Error($"FAIL BypassPlan {f}");
             foreach (var f in ifFailures)   CliOutput.Error($"FAIL InstallFiles {f}");
             foreach (var f in haFailures)   CliOutput.Error($"FAIL HeadlessPlanner {f}");
+            foreach (var f in crFailures)   CliOutput.Error($"FAIL ConnectRetry {f}");
             foreach (var f in sfFailures)   CliOutput.Error($"FAIL SecureFolders {f}");
             foreach (var f in ucFailures)   CliOutput.Error($"FAIL UpdateChecker {f}");
             foreach (var f in bcFailures)   CliOutput.Error($"FAIL BypassClient {f}");
@@ -506,9 +508,9 @@ namespace MasselGUARD.Cli
             foreach (var f in dsFailures)   CliOutput.Error($"FAIL DnsService {f}");
             foreach (var f in pcFailures)   CliOutput.Error($"FAIL ProcessCapture {f}");
 
-            int pass = cidrPass + erPass + efPass + ksPass + backPass + expPass + dnsPass + netPass + rtPass + rePass + smPass + toPass + cpPass + scPass + opPass + rpPass + hkPass + tsPass + arPass + bpPass + ifPass + haPass + sfPass + ucPass + bcPass + dlPass + dpPass + saPass + svPass + cfPass + wcPass + nmPass + dsPass + pcPass;
-            int fail = cidrFail + erFail + efFail + ksFail + backFail + expFail + dnsFail + netFail + rtFail + reFail + smFail + toFail + cpFail + scFail + opFail + rpFail + hkFail + tsFail + arFail + bpFail + ifFail + haFail + sfFail + ucFail + bcFail + dlFail + dpFail + saFail + svFail + cfFail + wcFail + nmFail + dsFail + pcFail;
-            if (fail == 0) CliOutput.Ok($"Self-test: {pass} passed (CidrMath {cidrPass}, EndpointResolver {erPass}, EndpointRefresher {efPass}, KillSwitch {ksPass}, Backend {backPass}, Export {expPass}, DnsPolicy {dnsPass}, NetworkMatcher {netPass}, RuleTester {rtPass}, RuleEngine {rePass}, RuleSimulator {smPass}, TempOverride {toPass}, CommandPipe {cpPass}, Shortcut {scPass}, PrivilegedOps {opPass}, PrivilegedRpc {rpPass}, DnsHoldKeeper {hkPass}, TunnelStore {tsPass}, AutostartRunKey {arPass}, BypassPlan {bpPass}, InstallFiles {ifPass}, HeadlessPlanner {haPass}, SecureFolders {sfPass}, UpdateChecker {ucPass}, BypassClient {bcPass}, DnsServerList {dlPass}, DnsProbe {dpPass}, ScriptApproval {saPass}, SvgPathReader {svPass}, ConfigService {cfPass}, WireGuardConf {wcPass}, NetworkMonitor {nmPass}, DnsService {dsPass}, ProcessCapture {pcPass}).");
+            int pass = cidrPass + erPass + efPass + ksPass + backPass + expPass + dnsPass + netPass + rtPass + rePass + smPass + toPass + cpPass + scPass + opPass + rpPass + hkPass + tsPass + arPass + bpPass + ifPass + haPass + crPass + sfPass + ucPass + bcPass + dlPass + dpPass + saPass + svPass + cfPass + wcPass + nmPass + dsPass + pcPass;
+            int fail = cidrFail + erFail + efFail + ksFail + backFail + expFail + dnsFail + netFail + rtFail + reFail + smFail + toFail + cpFail + scFail + opFail + rpFail + hkFail + tsFail + arFail + bpFail + ifFail + haFail + crFail + sfFail + ucFail + bcFail + dlFail + dpFail + saFail + svFail + cfFail + wcFail + nmFail + dsFail + pcFail;
+            if (fail == 0) CliOutput.Ok($"Self-test: {pass} passed (CidrMath {cidrPass}, EndpointResolver {erPass}, EndpointRefresher {efPass}, KillSwitch {ksPass}, Backend {backPass}, Export {expPass}, DnsPolicy {dnsPass}, NetworkMatcher {netPass}, RuleTester {rtPass}, RuleEngine {rePass}, RuleSimulator {smPass}, TempOverride {toPass}, CommandPipe {cpPass}, Shortcut {scPass}, PrivilegedOps {opPass}, PrivilegedRpc {rpPass}, DnsHoldKeeper {hkPass}, TunnelStore {tsPass}, AutostartRunKey {arPass}, BypassPlan {bpPass}, InstallFiles {ifPass}, HeadlessPlanner {haPass}, ConnectRetry {crPass}, SecureFolders {sfPass}, UpdateChecker {ucPass}, BypassClient {bcPass}, DnsServerList {dlPass}, DnsProbe {dpPass}, ScriptApproval {saPass}, SvgPathReader {svPass}, ConfigService {cfPass}, WireGuardConf {wcPass}, NetworkMonitor {nmPass}, DnsService {dsPass}, ProcessCapture {pcPass}).");
             else           CliOutput.Error($"Self-test: {pass} passed, {fail} failed.");
             return fail == 0 ? 0 : 1;
         }

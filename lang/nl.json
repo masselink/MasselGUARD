@@ -430,7 +430,7 @@
   "SettingsAutoReconnectModeTitle": "Automatisch opnieuw verbinden",
   "SettingsAutoReconnectModeDesc": "Kies wanneer automatisch opnieuw verbinden actief is. Per tunnel = elke tunnel bepaalt zijn eigen instelling. Altijd = elke tunnel maakt opnieuw verbinding, ongeacht de instelling per tunnel.",
   "SettingsKillSwitchModeTitle": "Kill switch",
-  "SettingsKillSwitchModeDesc": "Kies wanneer de Kill switch actief is. Per tunnel = elke tunnel bepaalt zijn eigen instelling. Altijd = de Kill switch staat aan voor elke tunnel, ongeacht de instelling per tunnel.",
+  "SettingsKillSwitchModeDesc": "Kies wanneer de Kill switch actief is. Per tunnel = elke tunnel bepaalt zijn eigen instelling. Altijd = de Kill switch staat aan voor elke tunnel, ongeacht de instelling per tunnel. Altijd blokkeert ook verkeer buiten een tunnel zolang er geen verbonden is (vanaf het opstarten, na een mislukte verbinding of een verbreking), tot een tunnel verbindt.",
   "SettingsModeOff": "Uit",
   "SettingsModePerTunnel": "Per tunnel",
   "SettingsModeAlways": "Altijd",

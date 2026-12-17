@@ -724,11 +724,13 @@ Settings → WireGuard → **Kill switch**:
 | Mode | Behaviour |
 |---|---|
 | **Per tunnel** (default) | Turn it on per tunnel with the 🔒 toggle in the tunnel editor |
-| **Always** | Every tunnel uses it; the per-tunnel toggle shows *(controlled globally)* |
+| **Always** | Every tunnel uses it; the per-tunnel toggle shows *(controlled globally)*. Traffic outside a tunnel is also blocked while **no** tunnel is connected: from startup, after a connect that failed, while switching tunnels and after a disconnect, until a tunnel connects (rule `MasselGUARD_KS_Hold`). Switching to Per tunnel or closing MasselGUARD lifts it; with *Keep automation running* the background service keeps it while the window is closed |
+
+With **Always** you are offline until a tunnel connects, also on networks where your rules disconnect the tunnel. A tunnel can still connect while blocked: its server address is allowed before the connect. A failed automatic connect is tried again (see [§30](#30-auto-reconnect)).
 
 ### Crash recovery
 
-At start-up MasselGUARD removes any leftover `MasselGUARD_KS_*` rules and resets the outbound policy to Allow, recovering from a crash that prevented normal cleanup.
+At start-up MasselGUARD removes the leftover `MasselGUARD_KS_*` rules of tunnels that no longer run and puts the previous outbound policy back, recovering from a crash that prevented normal cleanup. In mode **Always** the block itself stays (it is put back if it was missing).
 
 ---
 
@@ -762,6 +764,10 @@ Settings → WireGuard → **Auto-reconnect**:
 [AutoReconnect] 'WorkVPN' dropped - reconnecting in 5s (attempt 1/3)…
 [AutoReconnect] 'WorkVPN' reconnected successfully.
 ```
+
+### A failed automatic connect
+
+Separate from the above, and always on: when an Automation rule (or the default action) connects a tunnel and the connect **fails**, it is tried again after 5 s, 10 s, 20 s and so on, up to every 5 minutes, for as long as you stay on that network. It stops when the tunnel connects, when the automation makes a new decision, on another network, in Manual mode, or when you connect or disconnect a tunnel yourself. The log shows `Automation: could not connect WorkVPN; trying again in 5 s (attempt 2).` The background service does the same while the window is closed (*Keep automation running*).
 
 ```
 [AutoReconnect] 'WorkVPN' dropped - reconnecting in 5s (attempt 1/3)…

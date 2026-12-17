@@ -26,6 +26,10 @@ namespace MasselGUARD.Services
     /// to take away what another one set up. The global block policy is applied with the first
     /// tunnel and put back when no tunnel has rules any more; what it replaced is written in the
     /// loopback rule's description.
+    ///
+    /// Kill switch mode "Always" adds a standing block (issue #75): the hold rule keeps the global block in
+    /// place while no tunnel is connected, so a failed connect, a switch between tunnels or the time before
+    /// the first connect never leave traffic open. The block then goes only when the hold is released too.
     /// </summary>
     public class KillSwitchService : IKillSwitchOps
     {
@@ -43,6 +47,9 @@ namespace MasselGUARD.Services
         private const string WgRule   = Prefix + "Allow_WG_";
         private const string EpRule   = Prefix + "Allow_EP_";
         private const string SplitRule = Prefix + "Allow_Split_";
+        // The standing block of mode "Always". An allow rule for loopback like the one above (a rule must
+        // allow something); its presence is what counts.
+        private const string HoldRule = Prefix + "Hold";
         private const string SavedKey = "saved=";
         private const int    Allow    = 1;            // NET_FW_ACTION_ALLOW
         private const int    Block    = 0;            // NET_FW_ACTION_BLOCK
@@ -87,7 +94,9 @@ namespace MasselGUARD.Services
                     foreach (var tunnel in TunnelsWithRules(mine))
                         if (!_isRunning(tunnel)) removed += RemoveTunnelRules(fw, tunnel);
 
-                    if (TunnelsWithRules(OurRules(fw)).Count == 0) removed += RemoveEverything(fw);
+                    // A hold stays: whoever started us decides with Hold / ReleaseHold from the current settings.
+                    var left = OurRules(fw);
+                    if (TunnelsWithRules(left).Count == 0 && !HasHold(left)) removed += RemoveEverything(fw);
                     if (removed > 0)
                         _log.Debug($"[KillSwitch] Removed {removed} stale rule(s).");
                 }
@@ -156,6 +165,7 @@ namespace MasselGUARD.Services
 
         public void Disable(string tunnelName)
         {
+            bool held = false;
             try
             {
                 lock (_lock)
@@ -164,12 +174,15 @@ namespace MasselGUARD.Services
                     if (fw == null) return;
                     int removed = RemoveTunnelRules(fw, tunnelName);
                     var mine = OurRules(fw);
+                    held = HasHold(mine);
                     // Nothing to do (and nothing to log) without rules of ours. A block with no
-                    // tunnel rules at all (an Enable that failed halfway) is lifted here too.
-                    if (removed == 0 && (mine.Count == 0 || TunnelsWithRules(mine).Count > 0)) return;
-                    if (TunnelsWithRules(mine).Count == 0) RemoveEverything(fw);
+                    // tunnel rules at all (an Enable that failed halfway) is lifted here too,
+                    // unless kill switch mode "Always" holds it.
+                    if (removed == 0 && (mine.Count == 0 || TunnelsWithRules(mine).Count > 0 || held)) return;
+                    if (TunnelsWithRules(mine).Count == 0 && !held) RemoveEverything(fw);
                 }
-                _log.Ok($"[KillSwitch] Disabled - {tunnelName}");
+                _log.Ok(held ? $"[KillSwitch] Disabled - {tunnelName}; traffic outside a tunnel stays blocked (kill switch mode Always)."
+                             : $"[KillSwitch] Disabled - {tunnelName}");
             }
             catch (Exception ex)
             {
@@ -194,6 +207,79 @@ namespace MasselGUARD.Services
             }
         }
 
+        public void Hold()
+        {
+            try
+            {
+                lock (_lock)
+                {
+                    var fw = Open();
+                    if (fw == null) { _log.Warn("[KillSwitch] Windows Firewall is not available: traffic is NOT blocked."); return; }
+                    if (HasHold(OurRules(fw))) return;   // already in place (this process or another one)
+                    ApplyGlobalBlock(fw);
+                    fw.Add(HoldRule, remoteAddr: LoopbackAddresses, description: "MasselGUARD kill switch mode Always");
+                }
+                _log.Ok("[KillSwitch] Kill switch mode Always: traffic outside a tunnel is blocked.");
+            }
+            catch (Exception ex)
+            {
+                _log.Warn($"[KillSwitch] Could not block traffic (kill switch mode Always): {ex.Message.TrimEnd('.')}.");
+            }
+        }
+
+        public void ReleaseHold()
+        {
+            try
+            {
+                lock (_lock)
+                {
+                    var fw = Open();
+                    if (fw == null || !HasHold(OurRules(fw))) return;
+                    fw.Remove(HoldRule);
+                    if (TunnelsWithRules(OurRules(fw)).Count == 0) RemoveEverything(fw);
+                }
+                _log.Ok("[KillSwitch] Kill switch mode Always ended: traffic outside a tunnel is no longer blocked.");
+            }
+            catch (Exception ex)
+            {
+                _log.Warn($"[KillSwitch] Could not end the standing block: {ex.Message}");
+            }
+        }
+
+        /// <summary>Whether the settings ask for the standing block: kill switch mode "Always", tunnels switched on
+        /// and at least one local tunnel to connect (without one there would be no way out of the block).</summary>
+        public static bool WantsHold(Models.AppConfig cfg) =>
+            cfg.EnableTunnels && cfg.KillSwitchMode == "always"
+            && cfg.Tunnels.Any(t => string.IsNullOrEmpty(t.Source) || t.Source == "local");
+
+        /// <summary>True while the standing block of mode "Always" is in the firewall.</summary>
+        public bool IsHeld()
+        {
+            try { var fw = Open(); return fw != null && HasHold(OurRules(fw)); }
+            catch { return false; }
+        }
+
+        public void AllowEndpoint(string tunnelName, string? endpointIp)
+        {
+            if (string.IsNullOrEmpty(endpointIp)) return;
+            try
+            {
+                lock (_lock)
+                {
+                    var fw = Open();
+                    // Without the block in place nothing is in the way, and a lone allow rule would
+                    // only have to be cleaned up.
+                    if (fw == null || !OurRules(fw).Contains(Loopback, StringComparer.OrdinalIgnoreCase)) return;
+                    RemoveTunnelRules(fw, tunnelName);
+                    fw.Add(EpRule + tunnelName, remoteAddr: endpointIp, protocol: UDP);
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.Debug($"[KillSwitch] AllowEndpoint ({tunnelName}): {ex.Message}");
+            }
+        }
+
         /// <summary>The tunnels that have kill-switch rules in the firewall right now.</summary>
         public IReadOnlyList<string> ProtectedTunnels()
         {
@@ -209,6 +295,8 @@ namespace MasselGUARD.Services
 
         private static List<string> OurRules(IFirewall fw)
             => fw.RuleNames().Where(n => n.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        private static bool HasHold(List<string> rules) => rules.Contains(HoldRule, StringComparer.OrdinalIgnoreCase);
 
         private static List<string> TunnelsWithRules(List<string> rules)
             => rules.SelectMany(n => new[] { WgRule, EpRule }
@@ -499,6 +587,51 @@ namespace MasselGUARD.Services
             Check(New().Enable("b", null) == null, "second tunnel with the block already in place: reported in place");
             New().DisableAll();
             Check(fw.Open && fw.Rules.Count == 0, "group policy case: disable all cleans up");
+
+            // Kill switch mode "Always" (issue #75): a standing block without any tunnel.
+            var wc = new Models.AppConfig { EnableTunnels = true, KillSwitchMode = "always",
+                                            Tunnels = new List<Models.StoredTunnel> { new() { Name = "a", Source = "local" } } };
+            Check(WantsHold(wc), "wants hold: mode Always with a local tunnel");
+            wc.KillSwitchMode = "per-tunnel";
+            Check(!WantsHold(wc), "wants hold: not in mode per tunnel");
+            wc.KillSwitchMode = "always"; wc.EnableTunnels = false;
+            Check(!WantsHold(wc), "wants hold: not with tunnels switched off");
+            wc.EnableTunnels = true; wc.Tunnels[0].Source = "companion";
+            Check(!WantsHold(wc), "wants hold: not without a local tunnel to connect");
+            New().Hold();
+            Check(fw.Blocked && New().IsHeld() && New().ProtectedTunnels().Count == 0, "hold: blocks outbound with no tunnel");
+            New().Hold();
+            Check(fw.Rules.Count(r => r.name == HoldRule) == 1, "hold twice: one hold rule");
+            New().AllowEndpoint("a", "203.0.113.5");
+            Check(fw.Rules.Any(r => r.name == EpRule + "a" && r.remote == "203.0.113.5") && fw.Blocked, "hold: the endpoint is let out before the connect");
+            New().Disable("a");   // the connect failed
+            Check(fw.Blocked && !fw.Rules.Any(r => r.name == EpRule + "a") && New().IsHeld(), "hold: a failed connect keeps the block");
+            New().Enable("a", "203.0.113.5");
+            New().Enable("b", "203.0.113.6");
+            New().Disable("a");   // switching tunnels: no gap
+            New().Disable("b");
+            Check(fw.Blocked && New().IsHeld(), "hold: the last tunnel going does not lift the block");
+            running.Clear();
+            New().CleanupStaleRules();
+            Check(fw.Blocked && New().IsHeld(), "hold: startup cleanup keeps it");
+            New().Enable("a", null);
+            New().ReleaseHold();
+            Check(fw.Blocked && !New().IsHeld() && New().ProtectedTunnels().SequenceEqual(new[] { "a" }), "release: a tunnel's own kill switch stays");
+            New().Disable("a");
+            Check(fw.Open && fw.Rules.Count == 0, "release then disconnect: everything restored");
+            New().Hold();
+            New().ReleaseHold();
+            Check(fw.Open && fw.Rules.Count == 0, "release with no tunnel: everything restored");
+            New().AllowEndpoint("a", "203.0.113.5");
+            Check(fw.Open && fw.Rules.Count == 0, "allow endpoint without a block does nothing");
+            fw.Outbound[4] = Block;
+            New().Hold();
+            New().ReleaseHold();
+            Check(fw.Outbound[1] == Allow && fw.Outbound[4] == Block, "release: the policy from before the hold comes back");
+            fw.Outbound[4] = Allow;
+            New().Hold();
+            New().DisableAll();
+            Check(fw.Open && fw.Rules.Count == 0, "disable all removes the hold too");
 
             // The values themselves against the real Windows Firewall. The rule object is only
             // filled in, never added: no administrator rights and nothing changes.

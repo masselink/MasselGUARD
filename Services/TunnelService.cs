@@ -245,6 +245,11 @@ namespace MasselGUARD.Services
                 catch (Exception ex) { _log.Warn($"Conf verify failed: {ex.Message}"); }
             }
 
+            // With the block already in place (kill switch mode Always, or another tunnel's kill switch) the
+            // server address must be allowed before the first handshake; a failed connect takes it away again.
+            bool preAllowed = killSwitch && viaStore == null && endpoints.Length > 0;
+            if (preAllowed) _ks!.AllowEndpoint(stored.Name, endpoints);
+            bool connected = false;
             try
             {
                 _log.Info($"Connecting local tunnel: {stored.Name}");
@@ -272,6 +277,7 @@ namespace MasselGUARD.Services
                         _ks!.Enable(stored.Name, endpoints.Length > 0 ? endpoints : null,
                                     _splitBackend.KillSwitchBypassRanges(split));
                     }
+                    connected = true;
                     return true;
                 }
                 // Refused by the IP version setting (service mode): not a driver problem.
@@ -289,6 +295,7 @@ namespace MasselGUARD.Services
             finally
             {
                 try { File.Delete(tempPath); } catch { }
+                if (preAllowed && !connected) _ks!.Disable(stored.Name);
             }
         }
 

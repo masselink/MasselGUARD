@@ -76,11 +76,90 @@ namespace MasselGUARD.Services
             var (path, cleanup) = stage(name, final);
             using (cleanup)
             {
+                // With the block already in place (kill switch mode Always, or another tunnel's kill switch) the
+                // server address must be allowed before the first handshake; a failed connect takes it away again.
+                killSwitch?.AllowEndpoint(name, endpoints.AddressList);
                 bool ok = tunnels.Connect(name, path, _ => { }, out var cerr);
                 if (ok && killSwitch != null)
                     killSwitch.Enable(name, endpoints.AddressList, Split.KillSwitchBypassRanges(split));
+                else if (killSwitch != null && !string.IsNullOrEmpty(endpoints.AddressList))
+                    killSwitch.Disable(name);
                 return new RpcResponse { Ok = ok, Flag = ok, Error = cerr ?? "", Text = endpoints.AddressList ?? "", Warnings = endpoints.Warnings.ToList() };
             }
+        }
+    }
+
+    /// <summary>
+    /// Retry of an automatic connect that failed (issue #75), shared by the window and the service. Without it a
+    /// connect that failed once (the server name not resolvable yet, a captive portal in the way) was never tried
+    /// again until the network changed, and with kill switch mode "Always" that left the PC blocked and offline.
+    /// The waits grow (5 s, 10 s, 20 s ... up to 5 minutes) and the retry keeps going while the decision stands:
+    /// the same tunnel on the same network. A new automation decision, another network or a manual action ends it.
+    /// </summary>
+    public sealed class ConnectRetry
+    {
+        private static readonly int[] DelaysSec = { 5, 10, 20, 40, 80, 160, 300 };   // then every 300 s
+
+        /// <summary>The wait after the <paramref name="failures"/>-th failed attempt.</summary>
+        public static TimeSpan DelayFor(int failures) =>
+            TimeSpan.FromSeconds(DelaysSec[Math.Clamp(failures, 1, DelaysSec.Length) - 1]);
+
+        public string? Tunnel { get; private set; }
+        public string Reason { get; private set; } = "";
+        public string NetworkKey { get; private set; } = "";
+        /// <summary>Failed attempts so far for <see cref="Tunnel"/>.</summary>
+        public int Failures { get; private set; }
+        public DateTime NextUtc { get; private set; }
+
+        public bool IsPending => Tunnel != null;
+
+        /// <summary>An attempt failed: plan the next one. Another tunnel or another network starts counting again.</summary>
+        /// <returns>the wait until the next attempt</returns>
+        public TimeSpan Failed(string tunnel, string reason, string networkKey, DateTime nowUtc)
+        {
+            if (!string.Equals(Tunnel, tunnel, StringComparison.OrdinalIgnoreCase) || NetworkKey != networkKey) Failures = 0;
+            Tunnel = tunnel; Reason = reason; NetworkKey = networkKey;
+            Failures++;
+            var wait = DelayFor(Failures);
+            NextUtc = nowUtc + wait;
+            return wait;
+        }
+
+        public bool IsDue(DateTime nowUtc) => IsPending && nowUtc >= NextUtc;
+
+        /// <summary>The retry still belongs to the network we are on.</summary>
+        public bool SameNetwork(string networkKey) => IsPending && NetworkKey == networkKey;
+
+        public void Clear() { Tunnel = null; Reason = ""; NetworkKey = ""; Failures = 0; NextUtc = default; }
+
+        public static (int pass, int fail, List<string> failures) RunSelfTest()
+        {
+            int pass = 0; var fails = new List<string>();
+            void Check(bool ok, string what) { if (ok) pass++; else fails.Add(what); }
+            var t0 = new DateTime(2026, 12, 17, 12, 0, 0, DateTimeKind.Utc);
+
+            Check(DelayFor(1) == TimeSpan.FromSeconds(5) && DelayFor(2) == TimeSpan.FromSeconds(10) && DelayFor(3) == TimeSpan.FromSeconds(20),
+                  "retry: the waits grow");
+            Check(DelayFor(7) == TimeSpan.FromMinutes(5) && DelayFor(50) == TimeSpan.FromMinutes(5), "retry: the wait stops growing at 5 minutes");
+            Check(DelayFor(0) == TimeSpan.FromSeconds(5), "retry: a bad count gives the first wait");
+
+            var r = new ConnectRetry();
+            Check(!r.IsPending && !r.IsDue(t0), "retry: nothing pending at first");
+            var w = r.Failed("Work", "Rule: Cafe", "net1", t0);
+            Check(r.IsPending && w == TimeSpan.FromSeconds(5) && r.Failures == 1, "retry: first failure waits 5 s");
+            Check(!r.IsDue(t0.AddSeconds(4)) && r.IsDue(t0.AddSeconds(5)), "retry: due after the wait");
+            r.Failed("Work", "Rule: Cafe", "net1", t0.AddSeconds(5));
+            Check(r.Failures == 2 && r.NextUtc == t0.AddSeconds(15), "retry: second failure waits 10 s");
+            Check(r.SameNetwork("net1") && !r.SameNetwork("net2"), "retry: tied to the network it was planned for");
+            r.Failed("Home", "Rule: Home", "net1", t0.AddSeconds(15));
+            Check(r.Tunnel == "Home" && r.Failures == 1, "retry: another tunnel starts counting again");
+            r.Failed("Home", "Rule: Home", "net2", t0.AddSeconds(20));
+            Check(r.Failures == 1 && r.NetworkKey == "net2", "retry: another network starts counting again");
+            for (int i = 0; i < 20; i++) r.Failed("Home", "Rule: Home", "net2", t0);
+            Check(r.IsPending && r.NextUtc == t0.AddMinutes(5), "retry: never gives up, every 5 minutes");
+            r.Clear();
+            Check(!r.IsPending && !r.IsDue(t0.AddHours(1)) && r.Failures == 0, "retry: clear ends it");
+            return (pass, fails.Count, fails);
         }
     }
 
@@ -364,6 +443,19 @@ namespace MasselGUARD.Services
                     Check(!foreign.Ok && fx.Calls.Count == 0, "storedconnect: a name that belongs to a foreign service is refused, nothing is connected");
                     Check(StoredConnect.Run(st, fx, null, stage, "Mine", off, null, n => n != "Office") is { Ok: true } && fx.Calls.Contains("tunnel.connect Mine"), "storedconnect: an allowed name connects");
                     Check(!StoredConnect.Run(st, fx, null, stage, @"..\x", off, null, null).Ok, "storedconnect: an invalid name is refused");
+
+                    // Kill switch (issue #75): the server address is let out before the connect, the full rules come after
+                    // it, and a failed connect takes the early rule away again (a standing block stays).
+                    const string WithPeer = "[Interface]\nPrivateKey = a=\n[Peer]\nPublicKey = b=\nEndpoint = 203.0.113.9:51820\nAllowedIPs = 0.0.0.0/0\n";
+                    st.Put("Ks", WithPeer);
+                    var fk = new FakeOps();
+                    Check(StoredConnect.Run(st, fk, fk, stage, "Ks", off, null).Ok
+                          && fk.Calls.SequenceEqual(new[] { "ks.allowendpoint Ks 203.0.113.9", "tunnel.connect Ks", "ks.enable Ks 203.0.113.9 bypass=0" }),
+                          "storedconnect: endpoint allowed before the connect, kill switch after it: " + string.Join(" | ", fk.Calls));
+                    var ff = new FakeOps { ConnectResult = false };
+                    Check(!StoredConnect.Run(st, ff, ff, stage, "Ks", off, null).Flag
+                          && ff.Calls.SequenceEqual(new[] { "ks.allowendpoint Ks 203.0.113.9", "tunnel.connect Ks", "ks.disable Ks" }),
+                          "storedconnect: a failed connect removes the early endpoint rule: " + string.Join(" | ", ff.Calls));
                 }
                 finally { try { Directory.Delete(dir, true); } catch { } }
             }

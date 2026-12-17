@@ -945,6 +945,7 @@ namespace MasselGUARD
                 {
                     _mainWindow?.Dispatcher.Invoke(() =>
                     {
+                        _mainWindow._vm.CancelAutomationRetry();
                         foreach (var t in _mainWindow._vm.TunnelList.Where(t2 => t2.IsActive).ToList())
                             t.DisconnectCommand.Execute(null);
                         _mainWindow._vm.RefreshTunnelStatus();
@@ -1228,6 +1229,7 @@ namespace MasselGUARD
             {
                 _mainWindow?.Dispatcher.Invoke(() =>
                 {
+                    _mainWindow._vm.CancelAutomationRetry();   // a choice by hand wins over a pending automatic retry
                     if (capture.IsActive)
                         capture.DisconnectCommand.Execute(null);
                     else

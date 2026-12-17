@@ -430,7 +430,7 @@
   "SettingsAutoReconnectModeTitle": "Reconexión automática",
   "SettingsAutoReconnectModeDesc": "Elija cuándo está activa la reconexión automática. Por túnel = cada túnel controla su propia opción. Siempre = todos los túneles se reconectan independientemente de la opción por túnel.",
   "SettingsKillSwitchModeTitle": "Kill switch",
-  "SettingsKillSwitchModeDesc": "Elija cuándo está activo el Kill switch. Por túnel = cada túnel controla su propia opción. Siempre = el Kill switch está activado para todos los túneles, ignorando la opción por túnel.",
+  "SettingsKillSwitchModeDesc": "Elija cuándo está activo el Kill switch. Por túnel = cada túnel controla su propia opción. Siempre = el Kill switch está activado para todos los túneles, ignorando la opción por túnel. Siempre también bloquea el tráfico fuera de un túnel mientras no hay ninguno conectado (desde el inicio, tras una conexión fallida o una desconexión), hasta que se conecte un túnel.",
   "SettingsModeOff": "Desactivado",
   "SettingsModePerTunnel": "Por túnel",
   "SettingsModeAlways": "Siempre",

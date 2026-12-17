@@ -430,7 +430,7 @@
   "SettingsAutoReconnectModeTitle": "Automatyczne ponowne łączenie",
   "SettingsAutoReconnectModeDesc": "Wybierz, kiedy automatyczne ponowne łączenie jest aktywne. Na tunel = każdy tunel steruje własnym ustawieniem. Zawsze = każdy tunel łączy się ponownie niezależnie od przełącznika tunelu.",
   "SettingsKillSwitchModeTitle": "Kill switch",
-  "SettingsKillSwitchModeDesc": "Wybierz, kiedy Kill switch jest aktywny. Na tunel = każdy tunel steruje własnym ustawieniem. Zawsze = Kill switch jest włączony dla każdego tunelu, ignorując przełącznik tunelu.",
+  "SettingsKillSwitchModeDesc": "Wybierz, kiedy Kill switch jest aktywny. Na tunel = każdy tunel steruje własnym ustawieniem. Zawsze = Kill switch jest włączony dla każdego tunelu, ignorując przełącznik tunelu. Zawsze blokuje też ruch poza tunelem, dopóki żaden nie jest połączony (od uruchomienia, po nieudanym połączeniu lub rozłączeniu), aż tunel się połączy.",
   "SettingsModeOff": "Wyłączone",
   "SettingsModePerTunnel": "Na tunel",
   "SettingsModeAlways": "Zawsze",

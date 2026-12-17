@@ -430,7 +430,7 @@
   "SettingsAutoReconnectModeTitle": "Otomatik yeniden bağlanma",
   "SettingsAutoReconnectModeDesc": "Otomatik yeniden bağlanmanın ne zaman etkin olacağını seçin. Tünel başına = her tünel kendi ayarını denetler. Her zaman = her tünel, tünel başına anahtardan bağımsız olarak yeniden bağlanır.",
   "SettingsKillSwitchModeTitle": "Kill switch",
-  "SettingsKillSwitchModeDesc": "Kill switch'in ne zaman etkin olacağını seçin. Tünel başına = her tünel kendi ayarını denetler. Her zaman = Kill switch, tünel başına anahtarı yoksayarak her tünel için açıktır.",
+  "SettingsKillSwitchModeDesc": "Kill switch'in ne zaman etkin olacağını seçin. Tünel başına = her tünel kendi ayarını denetler. Her zaman = Kill switch, tünel başına anahtarı yoksayarak her tünel için açıktır. Her zaman ayrıca hiçbir tünel bağlı değilken (başlangıçtan itibaren, başarısız bir bağlantı veya bağlantı kesilmesinden sonra) tünel dışındaki trafiği bir tünel bağlanana kadar engeller.",
   "SettingsModeOff": "Kapalı",
   "SettingsModePerTunnel": "Tünel başına",
   "SettingsModeAlways": "Her zaman",

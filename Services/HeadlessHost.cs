@@ -28,6 +28,7 @@ namespace MasselGUARD.Services
         private readonly Func<string, bool> _tunnelAllowed;
         private readonly HashSet<string> _warnedNames = new(StringComparer.OrdinalIgnoreCase);
         private readonly HeadlessPlanner _planner = new();
+        private readonly ConnectRetry _retry = new();   // a failed automatic connect, tried again (issue #75)
         private readonly WiFiService _wifi = new();
         private readonly object _lock = new();
         private NetworkWatcher? _watcher;
@@ -76,13 +77,20 @@ namespace MasselGUARD.Services
                         // Tunnel rules act on changes only (a manual disconnect before closing the window stays),
                         // DNS is derived from the network, so it is applied once for what is connected now.
                         _planner.Seed(Capture(cfg!), seedDns: false);
+                        _retry.Clear();
                         _log.Info("Automation: the service took over (no MasselGUARD window).");
+                        // Kill switch mode "Always": the block stays while the service runs the automation (the window
+                        // leaves it in place when it hands over; after a reboot the service puts it back).
+                        if (KillSwitchService.WantsHold(cfg!)) _ks.Hold();
                         ThreadPool.QueueUserWorkItem(_ => Handle());
                     }
+                    else if (should && _running && _retry.IsDue(DateTime.UtcNow))
+                        ThreadPool.QueueUserWorkItem(_ => RetryConnect());
                     else if (!should && _running)
                     {
                         _running = false;
                         _planner.Reset();
+                        _retry.Clear();
                         _log.Info("Automation: handed back to the MasselGUARD window.");
                     }
                 }
@@ -130,7 +138,10 @@ namespace MasselGUARD.Services
                     var local = cfg.Tunnels.Where(t => (string.IsNullOrEmpty(t.Source) || t.Source == "local") && IsOurs(t.Name)).ToList();
                     var active = local.Where(t => SafeRunning(t.Name)).Select(t => t.Name).ToList();
 
-                    foreach (var a in _planner.PlanTunnel(cfg, snap, active))
+                    var plan = _planner.PlanTunnel(cfg, snap, active);
+                    // A new decision replaces a retry of the old one; so does leaving the network it was for.
+                    if (plan.Count > 0 || !_retry.SameNetwork(NetworkMatcher.HistoryKey(snap.Primary))) _retry.Clear();
+                    foreach (var a in plan)
                     {
                         if (a.Kind == HeadlessActionKind.Disconnect)
                         {
@@ -142,7 +153,8 @@ namespace MasselGUARD.Services
                         else
                         {
                             var target = local.FirstOrDefault(t => string.Equals(t.Name, a.Tunnel, StringComparison.OrdinalIgnoreCase));
-                            if (target != null) Connect(cfg, target, a.Reason);   // null = filtered out above
+                            if (target != null && !Connect(cfg, target, a.Reason))   // null = filtered out above
+                                PlanRetry(target.Name, a.Reason, NetworkMatcher.HistoryKey(snap.Primary));
                         }
                     }
 
@@ -173,7 +185,37 @@ namespace MasselGUARD.Services
 
         private bool SafeRunning(string name) { try { return _tunnels.IsRunning(name); } catch { return false; } }
 
-        private void Connect(AppConfig cfg, StoredTunnel t, string reason)
+        private void PlanRetry(string tunnel, string reason, string networkKey)
+        {
+            var wait = _retry.Failed(tunnel, reason, networkKey, DateTime.UtcNow);
+            _log.Warn($"Automation: trying {tunnel} again in {(int)wait.TotalSeconds} s (attempt {_retry.Failures + 1}).");
+        }
+
+        /// <summary>Tries a failed automatic connect again while its decision still stands.</summary>
+        private void RetryConnect()
+        {
+            lock (_lock)
+            {
+                try
+                {
+                    var cfg = _state.Config;
+                    if (!_running || cfg == null || !_retry.IsDue(DateTime.UtcNow)) return;
+                    if (_state.Lease.IsAlive(DateTime.UtcNow) || WindowRunning()) return;
+                    var key = NetworkMatcher.HistoryKey(Capture(cfg).Primary);
+                    var local = cfg.Tunnels.Where(t => (string.IsNullOrEmpty(t.Source) || t.Source == "local") && IsOurs(t.Name)).ToList();
+                    var target = local.FirstOrDefault(t => string.Equals(t.Name, _retry.Tunnel, StringComparison.OrdinalIgnoreCase));
+                    // Another network (its own decision follows from the network change), the tunnel gone, or a
+                    // tunnel already up (this one came up after all, or another was connected): nothing left to retry.
+                    if (cfg.ManualMode || !_retry.SameNetwork(key) || target == null || local.Any(t => SafeRunning(t.Name)))
+                    { _retry.Clear(); return; }
+                    if (Connect(cfg, target, _retry.Reason)) _retry.Clear();
+                    else PlanRetry(target.Name, _retry.Reason, key);
+                }
+                catch (Exception ex) { _log.Warn($"Automation retry failed: {ex.Message}"); }
+            }
+        }
+
+        private bool Connect(AppConfig cfg, StoredTunnel t, string reason)
         {
             _log.Info($"Automation: connect {t.Name} ({reason})");
             bool ks = cfg.KillSwitchMode == "always" || t.KillSwitch;
@@ -181,8 +223,9 @@ namespace MasselGUARD.Services
                                          ipVersion: EndpointResolver.Effective(t.EndpointIpVersion, cfg.EndpointIpVersion),
                                          log: line => _log.Info($"Automation: {line}"));
             foreach (var line in resp.Warnings ?? new()) _log.Warn($"Automation: {line}");
-            if (!resp.Ok || !resp.Flag) _log.Warn($"Automation: could not connect {t.Name}: {(resp.Error.Length > 0 ? resp.Error : "failed")}");
-            else _log.Ok($"Automation: connected {t.Name}");
+            if (!resp.Ok || !resp.Flag) { _log.Warn($"Automation: could not connect {t.Name}: {(resp.Error.Length > 0 ? resp.Error : "failed")}"); return false; }
+            _log.Ok($"Automation: connected {t.Name}");
+            return true;
         }
     }
 }

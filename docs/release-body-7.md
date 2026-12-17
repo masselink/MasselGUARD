@@ -30,6 +30,7 @@ When a tunnel with a host name endpoint stops answering, for example after movin
 - **`MasselGUARDcli connect` now turns the kill switch on** (it never did before), and `disconnect` turns it off.
 - Starting MasselGUARD no longer lifts the kill switch of a tunnel that is still running.
 - The log no longer says the kill switch is on when Windows Firewall did not take it (firewall unavailable, block not kept, or a group policy in control). It shows a warning instead, also when the background service is used.
+- **Mode Always now really means always:** traffic outside a tunnel is blocked from startup, also while no tunnel is connected (before the first connect, after a failed connect, while switching, after a disconnect). Switch to *Per tunnel* to lift it.
 
 **Security**
 - **Scripts run as administrator only when you approved them** (#70): saving a tunnel in the editor approves its scripts. A script changed outside the editor, or imported with a tunnel, is skipped until you save the tunnel again.
@@ -44,12 +45,14 @@ When a tunnel with a host name endpoint stops answering, for example after movin
 
 **Automation**
 - **Fixed: a DNS-only rule disconnected the tunnel.** A rule with a DNS profile and no tunnel now only changes DNS; the next matching rule, the trusted-network rules or the default action decide the tunnel.
+- A failed automatic connect is tried again, with waits growing from 5 seconds up to 5 minutes, as long as you stay on that network.
 
 ## Upgrading
 - **Using pre/post scripts without the background service?** Open each tunnel that has scripts and save it once, or its scripts are skipped. A script that finds its own folder through `%~dp0` should use `%MASSELGUARD_SCRIPT_DIR%`.
 - Download the zip for your PC (`x64` or `arm64`), or update from inside the app.
 - If you use the **background service**, it must be updated together with the app. An older service ignores the new setting.
 - **Check scripts that use `MasselGUARDcli connect`:** a tunnel with the kill switch now blocks other traffic until it is disconnected.
+- **Kill switch mode Always:** you are offline until a tunnel connects, also on networks where your rules disconnect. If that is not what you want, use *Per tunnel* and turn the kill switch on for each tunnel.
 - Existing tunnels keep the default. Tunnels with the kill switch on and a host name endpoint now have the name looked up before connecting.
 
 Full explanation: [Endpoint IP version](docs/EndpointIpVersion.md). Full details: [WHATSNEW](docs/WHATSNEW.md) and the [manual](docs/MANUAL.md).

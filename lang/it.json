@@ -430,7 +430,7 @@
   "SettingsAutoReconnectModeTitle": "Riconnessione automatica",
   "SettingsAutoReconnectModeDesc": "Scegli quando la riconnessione automatica è attiva. Per tunnel = ogni tunnel controlla la propria impostazione. Sempre = ogni tunnel si riconnette indipendentemente dall'interruttore per tunnel.",
   "SettingsKillSwitchModeTitle": "Kill switch",
-  "SettingsKillSwitchModeDesc": "Scegli quando il Kill switch è attivo. Per tunnel = ogni tunnel controlla la propria impostazione. Sempre = il Kill switch è attivo per ogni tunnel, ignorando l'interruttore per tunnel.",
+  "SettingsKillSwitchModeDesc": "Scegli quando il Kill switch è attivo. Per tunnel = ogni tunnel controlla la propria impostazione. Sempre = il Kill switch è attivo per ogni tunnel, ignorando l'interruttore per tunnel. Sempre blocca anche il traffico fuori da un tunnel finché nessuno è connesso (dall'avvio, dopo una connessione non riuscita o una disconnessione), fino alla connessione di un tunnel.",
   "SettingsModeOff": "Disattivato",
   "SettingsModePerTunnel": "Per tunnel",
   "SettingsModeAlways": "Sempre",
