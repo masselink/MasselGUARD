@@ -20,7 +20,7 @@ MasselGUARDcli selftest
 
 ## What it covers
 
-The checks are plain assertions inside the shared, WPF-free services, so the CLI and the GUI are tested with exactly the same code. They are grouped in twenty-seven suites (the table below is not in the printed order everywhere):
+The checks are plain assertions inside the shared, WPF-free services, so the CLI and the GUI are tested with exactly the same code. They are grouped in thirty-five suites (the table below is not in the printed order everywhere):
 
 | Suite | Source | What it checks |
 |---|---|---|
@@ -52,6 +52,13 @@ The checks are plain assertions inside the shared, WPF-free services, so the CLI
 | **BypassClient** | `Services/BypassClient.cs` | The arguments of the windowless launcher the Explorer entries run (`MasselGUARD.exe --bypass 60`, `stop`, `toggle`, no argument, case, garbage, extra arguments, the length clamp). |
 | **UpdateChecker** | `UpdateChecker.cs` | Which tag is the latest (numeric: v10 beats v9, names that are not versions ignored), release versions (a single number from 5 on: `5`, `5.0` and `5.0.0` are the same, the 4.x forms stay readable, garbage is 0.0.0, which tags count as newer) and the release checksum used by the updater: the formats of a `.sha256` file, rejected garbage and wrong lengths, and the file hash against a known value. Also the update's work folder (a new random one each time, under `%ProgramData%\MasselGUARD\update` when elevated) and that the batch uses no `%TEMP%` path and removes its folder (#71). |
 | **ScriptApproval** | `Services/ScriptService.cs` | Scripts run elevated only when approved (#70): the hash (stable, type matters, a BOM does not, one changed character does), reading a hook (embedded batch and PowerShell, `.cmd`, other file types and missing files refused, a file changed after approval no longer matches), the approved list (no duplicates, junk ignored, capped), an elevated run of an unapproved script refused, and on Windows that a lot of stderr does not block and a script past the time limit is stopped. |
+| **ConnectRetry** | `Services/HeadlessAutomation.cs` | Retrying a failed automatic connect (#75): the waits (5 s, doubling, at most 5 minutes), never giving up while on the same network, and what ends a retry (another network, a new decision, a manual action). |
+| **SvgPathReader** | `Services/SvgPathReader.cs` | Reading a theme's DNS badge path (#78): the supported commands, and that data such as a number after `Z` or a step that reads nothing is refused instead of hanging. |
+| **ConfigService** | `Services/ConfigService.cs` | Loading a damaged `config.json` (#79): the file is kept aside, saves are blocked, `"Tunnels": null` is accepted, and a save goes through a temporary file. |
+| **WireGuardConf** | `Cli/WireGuardConf.cs` | Reading WireGuard configs (#80): comments before `[Interface]` and at the end of a line, search domains in `DNS`, and keys that do not decode to 32 bytes. |
+| **NetworkMonitor** | `Services/NetworkMonitor.cs` | Adapter kinds and the gateway MAC cache (#74, #82): mobile broadband counts as a network, PPP does not, and a cached router MAC belongs to one adapter and network and is forgotten on a network change. |
+| **DnsService** | `Services/DnsService.cs` | DNS restore with a fake `netsh` (#77): a failed change is a warning, an adapter that cannot be restored keeps its saved settings (also across a restart) and is restored when it comes back. |
+| **ProcessCapture** | `Services/ProcessCapture.cs` | Running a helper program (#77): stdout and stderr read together without blocking on large output, the time limit really stops it, and a missing program is reported. |
 
 ## What it does not cover
 
