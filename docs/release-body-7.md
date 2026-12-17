@@ -51,6 +51,8 @@ When a tunnel with a host name endpoint stops answering, for example after movin
 - **Fixed: a DNS-only rule disconnected the tunnel.** A rule with a DNS profile and no tunnel now only changes DNS; the next matching rule, the trusted-network rules or the default action decide the tunnel.
 - A failed automatic connect is tried again, with waits growing from 5 seconds up to 5 minutes, as long as you stay on that network.
 - **Nearby Wi-Fi in rules** (#86, off by default, Settings > Automation): a rule can check that a Wi-Fi network is in range, for example the office Wi-Fi while you are on a cable at your desk. Needs Location on Windows 11; when the list cannot be read the rule does not match and the next rule or the default decides. Because anyone can broadcast a Wi-Fi name, a nearby condition is only used to connect a tunnel or set DNS, never to disconnect or to trust a network.
+- **Automation per tunnel group** (#85, off by default, Settings > Automation): connecting a tunnel stops only the other tunnels of its group, so tunnels of different groups can run side by side; a rule without a tunnel stops the group you choose; groups you untick are left to you.
+- **Public IP address in rules** (#87, off by default, Settings > Automation): recognise a network by the address the internet sees, asked at an https address you enter, once per network and only while no tunnel is up. Unknown means no match, and "is not" cannot be used.
 
 ## Upgrading
 - **Using pre/post scripts without the background service?** Open each tunnel that has scripts and save it once, or its scripts are skipped. A script that finds its own folder through `%~dp0` should use `%MASSELGUARD_SCRIPT_DIR%`.

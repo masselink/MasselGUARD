@@ -155,6 +155,10 @@ namespace MasselGUARD.Services
                     return id.NearbySsids != null
                         && id.NearbySsids.Any(n => string.Equals(n, value.Trim(), StringComparison.OrdinalIgnoreCase));
 
+                case NetworkMatchBy.PublicIp:
+                    // Unknown never matches; ConditionState tells "unknown" apart from "another address" (#87).
+                    return id.PublicIp != null && SplitCidrs(value).Any(r => CidrMath.ContainsCidr(r, id.PublicIp));
+
                 case NetworkMatchBy.Subnet:
                     // The rule may list several subnets (e.g. an IPv4 and an IPv6 one): any of them fits.
                     return SplitCidrs(value).Any(rule => id.Subnets.Any(s => CidrMath.ContainsCidr(rule, s)));
@@ -179,6 +183,7 @@ namespace MasselGUARD.Services
         {
             if (id == null) return false;
             if (c.By == NetworkMatchBy.NearbySsid && id.NearbySsids == null) return null;
+            if (c.By == NetworkMatchBy.PublicIp   && id.PublicIp    == null) return null;   // #87: lookup not made / failed
             bool positive = Matches(c.By, c.Value, id);
             if (!c.Not) return positive;
             if (c.By == NetworkMatchBy.GatewayMac && string.IsNullOrEmpty(id.GatewayMac)) return false;
@@ -212,6 +217,7 @@ namespace MasselGUARD.Services
         {
             var e = (entry ?? "").Trim();
             if (e.StartsWith("nearby:", StringComparison.OrdinalIgnoreCase)) return (NetworkMatchBy.NearbySsid, e[7..].Trim());
+            if (e.StartsWith("publicip:", StringComparison.OrdinalIgnoreCase)) return (NetworkMatchBy.PublicIp, e[9..].Trim());
             if (e.StartsWith("suffix:", StringComparison.OrdinalIgnoreCase)) return (NetworkMatchBy.DnsSuffix,  e[7..].Trim());
             if (e.StartsWith("mac:",    StringComparison.OrdinalIgnoreCase)) return (NetworkMatchBy.GatewayMac, e[4..].Trim());
             if (e.StartsWith("subnet:", StringComparison.OrdinalIgnoreCase)) return (NetworkMatchBy.Subnet,     e[7..].Trim());
@@ -225,6 +231,7 @@ namespace MasselGUARD.Services
             NetworkMatchBy.GatewayMac => "mac:"    + (NormalizeMac(value) ?? value.Trim()),
             NetworkMatchBy.Subnet     => "subnet:" + (NormalizeCidrList(value) ?? value.Trim()),
             NetworkMatchBy.NearbySsid => "nearby:" + value.Trim(),
+            NetworkMatchBy.PublicIp   => "publicip:" + (NormalizeCidrList(value) ?? value.Trim()),
             _                         => value.Trim(),
         };
 
@@ -290,6 +297,7 @@ namespace MasselGUARD.Services
                 case NetworkMatchBy.AdapterDesc:    return string.IsNullOrEmpty(a.AdapterDescription) ? new() : new() { a.AdapterDescription! };
                 case NetworkMatchBy.AdapterMac:     return string.IsNullOrEmpty(a.AdapterMac) ? new() : new() { a.AdapterMac! };
                 case NetworkMatchBy.NearbySsid:     return a.NearbySsids?.ToList() ?? new();
+                case NetworkMatchBy.PublicIp:       return string.IsNullOrEmpty(a.PublicIp) ? new() : new() { a.PublicIp! };
                 case NetworkMatchBy.Subnet:
                     return a.Subnets.OrderBy(s => s.Contains(':') ? 1 : 0).ToList();
                 default: return new();
@@ -304,7 +312,37 @@ namespace MasselGUARD.Services
             (!cfg.SimpleWifiMode || !rule.IsNetworkKind || rule.IsSimpleSsidRule)   // only NETWORK rules are restricted:
                                                                                    // trusted-network and schedule rules always work
             && (cfg.NearbyWifiEnabled || !UsesNearby(rule))                        // "nearby Wi-Fi" is off in Settings (#86)
-            && !NearbyUnsafe(rule);                                                // see NearbyUnsafe
+            && !NearbyUnsafe(rule)                                                 // see NearbyUnsafe
+            && (cfg.PublicIpEnabled || !UsesPublicIp(rule))                        // "public IP" is off in Settings (#87)
+            && !PublicIpUnsafe(rule);                                              // see PublicIpUnsafe
+
+        /// <summary>The rule has a "public IP" condition (issue #87).</summary>
+        public static bool UsesPublicIp(TunnelRule rule) =>
+            rule.IsNetworkKind && rule.EffectiveConditions.Any(c => c.By == NetworkMatchBy.PublicIp);
+
+        /// <summary>An "is not public IP" condition (issue #87). The lookup can be blocked by whoever runs the local
+        /// network (or simply fail, or a tunnel is already up), and unknown is "no match", so a protecting rule such as
+        /// "public IP is not the office → connect" would silently stop firing. Such a rule is never used; write it the
+        /// other way round ("public IP is the office → no tunnel") and let the default action protect.</summary>
+        public static bool PublicIpUnsafe(TunnelRule rule) =>
+            UsesPublicIp(rule) && rule.EffectiveConditions.Any(c => c.By == NetworkMatchBy.PublicIp && c.Not);
+
+        /// <summary>Issue #87: some enabled rule or trusted entry asks about the public IP, so the window should look it up.</summary>
+        public static bool PublicIpInUse(AppConfig cfg) =>
+            cfg.PublicIpEnabled
+            && (cfg.Rules.Any(r => r.Enabled && UsesPublicIp(r) && IsRuleUsed(cfg, r))
+                || (cfg.Rules.Any(r => r.Enabled && r.Kind == "trusted")
+                    && cfg.TrustedNetworks.Any(t => ParseTrustedEntry(t).matchBy == NetworkMatchBy.PublicIp)));
+
+        /// <summary>Issue #87: the key the public-IP answer is kept under: the primary network's adapter, name and
+        /// addresses (not the gateway MAC, which resolves later, and not nearby Wi-Fi). A new key = a new lookup.</summary>
+        public static string PublicIpKey(NetworkIdentity? p) => p == null ? "" : string.Join("|",
+            p.AdapterId, p.Kind, p.Ssid ?? "", p.DnsSuffix ?? "", p.Gateway ?? "", string.Join(",", p.Subnets));
+
+        /// <summary>The snapshot with <paramref name="publicIp"/> on its primary network (the other adapters stay unknown).</summary>
+        public static NetworkSnapshot WithPublicIp(NetworkSnapshot snap, string? publicIp) =>
+            publicIp == null || snap.Primary == null ? snap
+            : new NetworkSnapshot(snap.Adapters.Select(a => a.IsPrimary ? a with { PublicIp = publicIp } : a).ToList());
 
         /// <summary>A nearby-Wi-Fi rule that someone else could steer by broadcasting a Wi-Fi name (security review of
         /// #86): an "is not nearby" condition (a hotspot with that name makes it false, so a protecting rule stops
@@ -758,6 +796,47 @@ namespace MasselGUARD.Services
             Check("nearby-fp-unknown-vs-none", deskUnknown.Fingerprint() != deskNone.Fingerprint());
             Check("nearby-fp-none-vs-seen",    deskNone.Fingerprint() != deskSeen.Fingerprint());
             Check("nearby-known-type", NetworkMatchBy.IsKnown("nearby"));
+
+            // 8. Public IP (#87): known only on the primary network after a lookup; unknown is neither "is" nor "is not".
+            var lineSeen = office with { PublicIp = "203.0.113.9" };
+            var lineV6   = office with { PublicIp = "2001:db8:5::7" };
+            var lineUnk  = office;
+            var cIp    = new RuleCondition { By = NetworkMatchBy.PublicIp, Value = "203.0.113.0/24, 2001:db8:5::/48" };
+            var cIpNot = new RuleCondition { By = NetworkMatchBy.PublicIp, Value = "203.0.113.0/24", Not = true };
+            Check("publicip-range",          Matches(NetworkMatchBy.PublicIp, "203.0.113.0/24", lineSeen));
+            Check("publicip-host",           Matches(NetworkMatchBy.PublicIp, "203.0.113.9", lineSeen) && !Matches(NetworkMatchBy.PublicIp, "203.0.113.8", lineSeen));
+            Check("publicip-v6-list",        Matches(NetworkMatchBy.PublicIp, cIp.Value, lineV6));
+            Check("publicip-unknown",        !Matches(NetworkMatchBy.PublicIp, "203.0.113.0/24", lineUnk));
+            Eq("publicip-state-seen",        ConditionState(cIp, lineSeen), (bool?)true);
+            Eq("publicip-state-unknown",     ConditionState(cIp, lineUnk), (bool?)null);
+            Eq("publicip-not-state-unknown", ConditionState(cIpNot, lineUnk), (bool?)null);
+            Eq("publicip-not-state-other",   ConditionState(cIpNot, office with { PublicIp = "198.51.100.1" }), (bool?)true);
+            Check("publicip-fp",             lineUnk.Fingerprint() != lineSeen.Fingerprint());
+            Check("publicip-key-ignores-ip", PublicIpKey(lineUnk) == PublicIpKey(lineSeen) && PublicIpKey(lineSeen) != PublicIpKey(cafe) && PublicIpKey(null) == "");
+            Check("publicip-key-ignores-mac", PublicIpKey(office) == PublicIpKey(office with { GatewayMac = null }));
+            // Trusted entries: publicip: counts when known, never when unknown (so the protecting side applies).
+            Eq("publicip-trusted-parse",     ParseTrustedEntry("PublicIP: 203.0.113.0/24").matchBy, NetworkMatchBy.PublicIp);
+            Eq("publicip-trusted-format",    FormatTrustedEntry(NetworkMatchBy.PublicIp, "203.0.113.9"), "publicip:203.0.113.9/32");
+            Check("publicip-trust-seen",     TrustState(new[] { "publicip:203.0.113.0/24" }, lineSeen));
+            Check("publicip-trust-unknown",  !TrustState(new[] { "publicip:203.0.113.0/24" }, lineUnk));
+            // The setting gates the rules; "is not" is never used; in-use needs a used rule or a trusted entry + trusted rule.
+            var ipCfg = new AppConfig { PublicIpEnabled = true };
+            TunnelRule IR(string tunnel, params RuleCondition[] cs)
+            { var r = new TunnelRule { Kind = "network", Enabled = true, Tunnel = tunnel }; r.SetConditions(cs.ToList()); return r; }
+            var ipRule = IR("", cIp);
+            Check("publicip-rule-used",      IsRuleUsed(ipCfg, ipRule) && UsesPublicIp(ipRule));
+            Check("publicip-not-unused",     !IsRuleUsed(ipCfg, IR("Full", cIpNot)) && PublicIpUnsafe(IR("Full", cIpNot)));
+            Check("publicip-off-unused",     !IsRuleUsed(new AppConfig(), ipRule));
+            Check("publicip-inuse-none",     !PublicIpInUse(ipCfg));
+            ipCfg.Rules.Add(ipRule);
+            Check("publicip-inuse-rule",     PublicIpInUse(ipCfg) && !PublicIpInUse(new AppConfig { Rules = { ipRule } }));
+            var trCfg = new AppConfig { PublicIpEnabled = true, TrustedNetworks = { "publicip:203.0.113.9" } };
+            Check("publicip-inuse-entry-needs-rule", !PublicIpInUse(trCfg));
+            trCfg.Rules.Add(new TunnelRule { Kind = "trusted", TrustedWhen = "untrusted", Tunnel = "Full" });
+            Check("publicip-inuse-entry",    PublicIpInUse(trCfg));
+            var snapIp = WithPublicIp(new NetworkSnapshot(new[] { office with { IsPrimary = true }, cafe }), "203.0.113.9");
+            Check("publicip-primary-only",   snapIp.Primary!.PublicIp == "203.0.113.9" && snapIp.Adapters.Count(a => a.PublicIp != null) == 1);
+            Check("publicip-known-type",     NetworkMatchBy.IsKnown("publicip"));
 
             return (pass, fail, failures);
         }

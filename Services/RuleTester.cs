@@ -48,6 +48,17 @@ namespace MasselGUARD.Services
                 notes.Add("nearby: entries on the trusted list are ignored: anyone can broadcast a Wi-Fi name.");
             if (cfg.NearbyWifiEnabled && NetworkMatcher.UsesNearby(rule) && net.Adapters.Count > 0 && net.Adapters[0].NearbySsids == null)
                 notes.Add("The list of nearby Wi-Fi networks cannot be read (is Location on?): nearby Wi-Fi is unknown, so this rule does not match and the next rule or the default decides.");
+            if (!cfg.PublicIpEnabled && NetworkMatcher.UsesPublicIp(rule))
+                notes.Add("Public IP is off in Settings > Automation: this rule uses it, so it is not used.");
+            if (NetworkMatcher.PublicIpUnsafe(rule))
+                notes.Add("This rule is not used: the public IP lookup can be blocked, so \"public IP is not\" would stop protecting without a sign. " +
+                          "Write it as \"public IP is\" and let the default action protect.");
+            if (cfg.PublicIpEnabled && NetworkMatcher.UsesPublicIp(rule) && !NetworkMatcher.PublicIpUnsafe(rule) && net.Primary != null && net.Primary.PublicIp == null)
+                notes.Add("The public IP of this network is not known (no lookup address, the lookup failed, or a tunnel was already up when the network appeared): " +
+                          "this rule does not match and the next rule or the default decides.");
+            if (rule.Kind == "trusted" && cfg.PublicIpEnabled && net.Primary != null && net.Primary.PublicIp == null
+                && cfg.TrustedNetworks.Any(t => NetworkMatcher.ParseTrustedEntry(t).matchBy == NetworkMatchBy.PublicIp))
+                notes.Add("publicip: entries on the trusted list cannot be checked right now (the public IP is not known), so they do not count.");
             if (!DnsPolicy.IsDnsOnly(rule) && !cfg.EnableTunnels)
                 notes.Add("Tunnel automation is off (WireGuard feature disabled): the tunnel action would not run.");
             if (!string.IsNullOrEmpty(rule.DnsProfileId) && (!cfg.EnableDns || !cfg.DnsAutomationEnabled))
@@ -94,6 +105,7 @@ namespace MasselGUARD.Services
                 NetworkMatchBy.AdapterMac     => a.AdapterMac,
                 NetworkMatchBy.NearbySsid     => a.NearbySsids == null ? "unknown (the nearby list cannot be read)"
                                                : a.NearbySsids.Count == 0 ? null : "in range: " + string.Join(", ", a.NearbySsids),
+                NetworkMatchBy.PublicIp       => a.PublicIp ?? (a.IsPrimary ? "unknown (not looked up)" : "unknown (only the primary network is looked up)"),
                 _                             => a.Subnets.Count == 0 ? null : string.Join("/", a.Subnets),
             };
             return string.IsNullOrEmpty(v) ? "none" : v;
@@ -187,6 +199,8 @@ namespace MasselGUARD.Services
 
             if (by == NetworkMatchBy.NearbySsid && net.Adapters.Count > 0 && net.Adapters.All(a => a.NearbySsids == null))
                 return (false, $"unknown: the list of nearby Wi-Fi networks cannot be read (the rule needs \"{value}\" in range)");
+            if (by == NetworkMatchBy.PublicIp && net.Primary != null && net.Primary.PublicIp == null)
+                return (false, $"unknown: the public IP of {Label(net.Primary)} is not known (the rule needs {value})");
 
             var hit = net.Adapters.OrderByDescending(a => a.IsPrimary)
                 .FirstOrDefault(a => NetworkMatcher.Matches(by, value, a));
@@ -218,6 +232,7 @@ namespace MasselGUARD.Services
                 NetworkMatchBy.AdapterDesc    => a.AdapterDescription,
                 NetworkMatchBy.AdapterMac     => a.AdapterMac,
                 NetworkMatchBy.NearbySsid     => null,
+                NetworkMatchBy.PublicIp       => a.PublicIp,
                 _                         => a.Subnets.Count == 0 ? null : string.Join("/", a.Subnets),
             }).Where(s => !string.IsNullOrEmpty(s)).ToList();
             if (by == NetworkMatchBy.NearbySsid)

@@ -155,7 +155,7 @@ namespace MasselGUARD.ViewModels
 
             // Status poll
             _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            _timer.Tick += (_, _) => { RefreshTunnelStatus(); CheckSchedules(); CheckDnsTemp(); CheckEndpoints(); CheckAutoConnectRetry(); CheckNearby(); StatusTick?.Invoke(); };
+            _timer.Tick += (_, _) => { RefreshTunnelStatus(); CheckSchedules(); CheckDnsTemp(); CheckEndpoints(); CheckAutoConnectRetry(); CheckNearby(); CheckPublicIp(); StatusTick?.Invoke(); };
             _timer.Start();
 
             // WiFi events are handled by MainWindow which calls InitialWifiCheck()
@@ -207,7 +207,7 @@ namespace MasselGUARD.ViewModels
                 NetworkSnapshot snap;
                 try { snap = CaptureSettledSnapshot(); }
                 catch (Exception ex) { _log.Debug($"Network snapshot failed: {ex.Message}"); return; }
-                Application.Current?.Dispatcher.BeginInvoke(new Action(() => ApplyNetworkSnapshot(snap)));
+                Application.Current?.Dispatcher.BeginInvoke(new Action(() => ApplyOrLookUp(snap)));
             };
             _netWatcher.Start();
         }
@@ -224,13 +224,119 @@ namespace MasselGUARD.ViewModels
 
         /// <summary>Live snapshot (SSID from the WLAN service). May block on ARP when a MAC rule exists.</summary>
         public NetworkSnapshot CaptureNetwork(bool forceMac = false) =>
-            NetworkMonitor.Capture(_config.Config.PrimaryNetworkMode,
+            WithCachedPublicIp(NetworkMonitor.Capture(_config.Config.PrimaryNetworkMode,
                 guid => guid == _wifi.CurrentInterfaceGuid
                     ? (_wifi.CurrentSsid, _wifi.IsOpenNetwork)
                     : (null, false),
                 resolveGatewayMac: forceMac || NeedsGatewayMac(),
                 wifiOnly: _config.Config.SimpleWifiMode,
-                nearbySsids: ReadNearby());
+                nearbySsids: ReadNearby()));
+
+        // ── Public IP (issue #87) ─────────────────────────────────────────────
+        // The answer is kept per primary network (NetworkMatcher.PublicIpKey) and only ever asked while no tunnel is up,
+        // so a full tunnel never makes the VPN's address look like the network's. Capture only READS the cache (it runs
+        // under _captureLock, also on the UI thread); the lookup runs first, off the UI thread, and then re-evaluates.
+        private sealed record PublicIpAnswer(string? Ip, string? Problem, DateTime AtUtc);
+        private readonly Dictionary<string, PublicIpAnswer> _publicIp = new(StringComparer.Ordinal);
+        private readonly object _publicIpLock = new();
+        private bool    _publicIpBusy;           // UI thread only
+        private string? _publicIpProblem;        // last reported problem (logged once per change)
+        private static readonly TimeSpan PublicIpRetry = TimeSpan.FromSeconds(60);
+
+        private NetworkSnapshot WithCachedPublicIp(NetworkSnapshot snap)
+        {
+            var cfg = _config.Config;
+            if (!cfg.PublicIpEnabled || snap.Primary == null) return snap;
+            PublicIpAnswer? a;
+            lock (_publicIpLock) _publicIp.TryGetValue(NetworkMatcher.PublicIpKey(snap.Primary), out a);
+            return NetworkMatcher.WithPublicIp(snap, a?.Ip);
+        }
+
+        /// <summary>A tunnel is up or on its way up: the public IP must not be asked now.</summary>
+        private bool AnyTunnelUp => TunnelList.Any(t => t.IsActive || t.IsConnecting);
+
+        /// <summary>Should the public IP of this snapshot's primary network be asked before deciding? (UI thread)</summary>
+        private bool PublicIpLookupDue(NetworkSnapshot snap)
+        {
+            var cfg = _config.Config;
+            if (snap.Primary == null || !NetworkMatcher.PublicIpInUse(cfg) || PublicIpProbe.CheckUrl(cfg.PublicIpLookupUrl) != null) return false;
+            if (AnyTunnelUp) return false;
+            PublicIpAnswer? a;
+            lock (_publicIpLock) _publicIp.TryGetValue(NetworkMatcher.PublicIpKey(snap.Primary), out a);
+            return a == null || (a.Ip == null && DateTime.UtcNow - a.AtUtc >= PublicIpRetry);   // a failure is asked again after a minute
+        }
+
+        /// <summary>Apply a snapshot, or first ask the public IP (max 5 s) and then capture again and apply.</summary>
+        private void ApplyOrLookUp(NetworkSnapshot snap)
+        {
+            if (_publicIpBusy) return;                      // the running lookup re-evaluates when it ends
+            if (PublicIpLookupDue(snap)) { StartPublicIpLookup(snap.Primary!); return; }
+            ApplyNetworkSnapshot(snap);
+        }
+
+        private void StartPublicIpLookup(NetworkIdentity primary)
+        {
+            _publicIpBusy = true;
+            string key = NetworkMatcher.PublicIpKey(primary);
+            string url = _config.Config.PublicIpLookupUrl;
+            _log.Debug($"Public IP: asking {url} for {NetworkMatcher.HistoryLabel(primary)}.");
+            System.Threading.Tasks.Task.Run(async () =>
+            {
+                PublicIpProbe.Result r;
+                try { r = await PublicIpProbe.RunAsync(url); }
+                catch (Exception ex) { r = new(null, ex.Message); }
+                Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    _publicIpBusy = false;
+                    // A tunnel that came up meanwhile may have carried the request: do not keep that answer.
+                    if (AnyTunnelUp) _log.Debug("Public IP: a tunnel came up during the lookup, answer not used.");
+                    else RecordPublicIp(key, r);
+                    EvaluateNetworkNow();
+                }));
+            });
+        }
+
+        private void RecordPublicIp(string key, PublicIpProbe.Result r)
+        {
+            lock (_publicIpLock)
+            {
+                _publicIp.TryGetValue(key, out var old);
+                if (_publicIp.Count >= 16 && old == null)   // keep a handful of networks, drop the oldest
+                    _publicIp.Remove(_publicIp.OrderBy(kv => kv.Value.AtUtc).First().Key);
+                _publicIp[key] = new PublicIpAnswer(r.Ip, r.Problem, DateTime.UtcNow);
+                if (r.Ip != null && old?.Ip != r.Ip) _log.Info($"Public IP: this network is seen as {r.Ip}.");
+            }
+            if (r.Ip == null && r.Problem != _publicIpProblem)
+                _log.Warn($"Public IP: {r.Problem}. Rules that use the public IP do not match until it can be asked (again in a minute).");
+            else if (r.Ip != null && _publicIpProblem != null)
+                _log.Info("Public IP: the lookup works again.");
+            _publicIpProblem = r.Ip == null ? r.Problem : null;
+            PublicIpStatusChanged?.Invoke();
+        }
+
+        /// <summary>Forget every kept answer (the lookup address changed, or the feature was switched).</summary>
+        public void ForgetPublicIp()
+        {
+            lock (_publicIpLock) _publicIp.Clear();
+            _publicIpProblem = null;
+        }
+
+        /// <summary>The last public-IP problem (null = none): shown under the setting.</summary>
+        public string? PublicIpProblem => _publicIpProblem;
+
+        /// <summary>The public IP of the current primary network, when known.</summary>
+        public string? CurrentPublicIp => _lastSnapshot.Primary?.PublicIp;
+
+        public event Action? PublicIpStatusChanged;
+
+        /// <summary>Called every second: once a minute, ask again for a network whose lookup failed (a captive portal that
+        /// was passed, the internet back), while no tunnel is up.</summary>
+        private int _publicIpTick;
+        private void CheckPublicIp()
+        {
+            if (++_publicIpTick % 60 != 30 || _publicIpBusy || !_networkEvaluatedOnce) return;
+            if (PublicIpLookupDue(_lastSnapshot)) StartPublicIpLookup(_lastSnapshot.Primary!);
+        }
 
         // ── Nearby Wi-Fi (issue #86) ──────────────────────────────────────────
         private string? _nearbyProblem;          // last reported scan problem (logged once per change)
@@ -281,7 +387,7 @@ namespace MasselGUARD.ViewModels
                 {
                     NetworkSnapshot snap;
                     lock (_captureLock) snap = CaptureNetwork();
-                    Application.Current?.Dispatcher.BeginInvoke(new Action(() => ApplyNetworkSnapshot(snap)));
+                    Application.Current?.Dispatcher.BeginInvoke(new Action(() => ApplyOrLookUp(snap)));
                 }
                 catch (Exception ex) { _log.Debug($"Nearby Wi-Fi check failed: {ex.Message}"); }
                 finally { System.Threading.Interlocked.Exchange(ref _nearbyBusy, 0); }
@@ -313,7 +419,7 @@ namespace MasselGUARD.ViewModels
             NetworkSnapshot snap;
             try { lock (_captureLock) snap = CaptureNetwork(); }
             catch (Exception ex) { _log.Debug($"Network snapshot failed: {ex.Message}"); return; }
-            ApplyNetworkSnapshot(snap);
+            ApplyOrLookUp(snap);
         }
 
         /// <summary>
@@ -1188,13 +1294,25 @@ namespace MasselGUARD.ViewModels
         private void ApplyRuleResult(RuleEngine.RuleResult result)
         {
             if (result.Action == RuleEngine.ActionKind.None) return;
-            CancelAutomationRetry();   // a new decision replaces a retry of the old one
+            var cfg = _config.Config;
+            // A new decision replaces a retry of the old one; with automation per group (#85) only in its own scope.
+            if (!cfg.GroupAutomation || !_autoRetry.IsPending || RetryInScope(cfg, result)) CancelAutomationRetry();
 
             _log.Info($"Automation: {result.Reason}");
 
+            // Automation per tunnel group (#85): a group marked "not automated" is left alone.
+            if (result.Action == RuleEngine.ActionKind.Activate && !GroupScope.MayActivate(cfg, result))
+            {
+                _log.Info($"Automation: {result.TunnelName} is in group \"{GroupScope.Label(GroupScope.GroupOf(cfg, result.TunnelName))}\", " +
+                          "which the automation does not touch - nothing changes.");
+                return;
+            }
+
             if (result.Action == RuleEngine.ActionKind.Disconnect)
             {
-                var wasActive = TunnelList.Where(t => t.IsActive).ToList();
+                // Only the tunnels in the decision's scope (all of them unless automation per group is on, #85).
+                var stop = GroupScope.TunnelsToStop(cfg, result, TunnelList.Where(t => t.IsActive).Select(t => t.Name));
+                var wasActive = TunnelList.Where(t => t.IsActive && stop.Contains(t.Name, StringComparer.OrdinalIgnoreCase)).ToList();
                 foreach (var t in wasActive)
                     t.DisconnectCommand.Execute(null);
 
@@ -1255,10 +1373,15 @@ namespace MasselGUARD.ViewModels
         /// <summary>Stop other tunnels, connect <paramref name="target"/>, and toast the switch.</summary>
         private void ActivateTarget(TunnelEntryViewModel target, string reason)
         {
-            // Same decision again and the tunnel is already the only one up (e.g. the same network back after sleep): no repeat toast.
-            bool repeat = target.IsActive && !TunnelList.Any(t => t.IsActive && t != target) && reason == _lastAnnouncedReason;
+            // Stop the other tunnels: all of them, or with automation per group (#85) only those of the target's group.
+            var cfg = _config.Config;
+            var stop = GroupScope.TunnelsToStop(cfg, new RuleEngine.RuleResult(RuleEngine.ActionKind.Activate, target.Name, reason),
+                                                TunnelList.Where(t => t.IsActive).Select(t => t.Name));
+            var others = TunnelList.Where(t => t.IsActive && t != target && stop.Contains(t.Name, StringComparer.OrdinalIgnoreCase)).ToList();
+            // Same decision again and the tunnel is already the only one up in its scope (e.g. the same network back after sleep): no repeat toast.
+            bool repeat = target.IsActive && others.Count == 0 && reason == _lastAnnouncedReason;
             _lastAnnouncedReason = reason;
-            foreach (var t in TunnelList.Where(t => t.IsActive && t != target))
+            foreach (var t in others)
                 t.DisconnectCommand.Execute(null);
 
             if (!target.IsActive)
@@ -1304,6 +1427,15 @@ namespace MasselGUARD.ViewModels
             _autoRetry.Clear();
         }
 
+        /// <summary>Automation per group (#85): does a new decision concern the tunnel of the pending retry? A connect in the
+        /// retry's group, or a disconnect whose scope holds it, replaces the retry; a decision for another group does not.</summary>
+        private bool RetryInScope(AppConfig cfg, RuleEngine.RuleResult r) => r.Action switch
+        {
+            RuleEngine.ActionKind.Activate   => GroupScope.SameGroup(cfg, r.TunnelName, _autoRetry.Tunnel),
+            RuleEngine.ActionKind.Disconnect => GroupScope.InDisconnectScope(cfg, r.DisconnectGroup, _autoRetry.Tunnel),
+            _                                => false,
+        };
+
         /// <summary>The automatic connect of <paramref name="target"/>; a failure is tried again with growing waits.</summary>
         private async System.Threading.Tasks.Task AutoConnectAsync(TunnelEntryViewModel target, string reason)
         {
@@ -1330,7 +1462,8 @@ namespace MasselGUARD.ViewModels
             // Manual mode, another network (it brings its own decision), the tunnel gone or unavailable, or a tunnel
             // already up (this one after all, or another one): nothing left to retry.
             if (cfg.ManualMode || !_autoRetry.SameNetwork(NetworkMatcher.HistoryKey(_lastSnapshot.Primary)) || _lastSnapshot.IsEmpty
-                || target == null || !target.IsAvailable || TunnelList.Any(t => t.IsActive || t.IsConnecting))
+                || target == null || !target.IsAvailable
+                || TunnelList.Any(t => (t.IsActive || t.IsConnecting) && GroupScope.SameGroup(cfg, t.Name, target.Name)))   // per group with #85
             { _autoRetry.Clear(); return; }
             if (CapKillState(target) != null)
             {
@@ -1688,6 +1821,19 @@ namespace MasselGUARD.ViewModels
         internal static string LocalizeReason(string reason)
         {
             if (string.IsNullOrEmpty(reason)) return reason;
+            // Automation per group (#85): GroupScope.ScopeSuffix adds " (group X)" / " (tunnels without a group)" at the end.
+            string scope = "";
+            var sm = System.Text.RegularExpressions.Regex.Match(reason, @" \((group (?<g>.+)|tunnels without a group)\)$");
+            if (sm.Success)
+            {
+                scope = " (" + (sm.Groups["g"].Success ? Lang.T("ReasonScopeGroup", sm.Groups["g"].Value) : Lang.T("ReasonScopeNoGroup")) + ")";
+                reason = reason[..sm.Index];
+            }
+            return LocalizeReasonCore(reason) + scope;
+        }
+
+        private static string LocalizeReasonCore(string reason)
+        {
             string head = reason, tail = null!;
             int arrow = reason.LastIndexOf(" → ", StringComparison.Ordinal);
             if (arrow >= 0) { head = reason[..arrow]; tail = reason[(arrow + 3)..]; }
@@ -1829,9 +1975,12 @@ namespace MasselGUARD.ViewModels
                 default: // None - no schedule window currently open
                     if (_scheduleActiveTunnel != null)
                     {
+                        // With automation per group (#85) only the group of the tunnel the schedule brought up.
+                        var cfg = _config.Config;
+                        string? scope = cfg.GroupAutomation ? GroupScope.GroupOf(cfg, _scheduleActiveTunnel) : null;
                         _scheduleActiveTunnel = null;
                         ApplyRuleResult(new RuleEngine.RuleResult(
-                            RuleEngine.ActionKind.Disconnect, null, "Schedule window ended"));
+                            RuleEngine.ActionKind.Disconnect, null, "Schedule window ended" + GroupScope.ScopeSuffix(cfg, scope), null, scope));
                     }
                     break;
             }

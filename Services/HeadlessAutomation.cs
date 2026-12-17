@@ -245,17 +245,21 @@ namespace MasselGUARD.Services
             }
             if (r == null || r.Action == RuleEngine.ActionKind.None) return actions;
 
+            // Which running tunnels the decision stops: all, or with automation per group (#85) only its scope.
+            var stop = GroupScope.TunnelsToStop(cfg, r, active);
             if (r.Action == RuleEngine.ActionKind.Disconnect)
             {
-                actions.AddRange(active.Select(n => new HeadlessAction(HeadlessActionKind.Disconnect, n, r.Reason)));
+                actions.AddRange(stop.Select(n => new HeadlessAction(HeadlessActionKind.Disconnect, n, r.Reason)));
                 return actions;
             }
 
-            // Activate: only a local tunnel that exists in the snapshot; others are stopped first.
+            // Activate: only a local tunnel that exists in the snapshot, of a group the automation may touch; the others
+            // in its scope are stopped first.
+            if (!GroupScope.MayActivate(cfg, r)) return actions;
             var target = cfg.Tunnels.FirstOrDefault(t => (string.IsNullOrEmpty(t.Source) || t.Source == "local")
                                                          && string.Equals(t.Name, r.TunnelName, StringComparison.OrdinalIgnoreCase));
             if (target == null) return actions;
-            foreach (var n in active.Where(n => !string.Equals(n, target.Name, StringComparison.OrdinalIgnoreCase)))
+            foreach (var n in stop)
                 actions.Add(new HeadlessAction(HeadlessActionKind.Disconnect, n, r.Reason));
             if (!active.Contains(target.Name, StringComparer.OrdinalIgnoreCase))
                 actions.Add(new HeadlessAction(HeadlessActionKind.Connect, target.Name, r.Reason));
@@ -348,6 +352,28 @@ namespace MasselGUARD.Services
             // already connected target: nothing to do
             var p2 = new HeadlessPlanner(); p2.Seed(home);
             Check(p2.PlanTunnel(Cfg(), office2, new[] { "Work" }).Count == 0, "planner: target already active");
+
+            // automation per group (#85): only the target's group is stopped; a not-automated group is left alone
+            AppConfig GCfg()
+            {
+                var c = Cfg(); c.GroupAutomation = true;
+                c.TunnelGroups = new() { new TunnelGroup("Job"), new TunnelGroup("Always") };
+                c.Tunnels[0].Group = "Job";
+                c.Tunnels.Add(new StoredTunnel { Name = "Lab", Source = "local", Group = "Job" });
+                c.Tunnels.Add(new StoredTunnel { Name = "Mesh", Source = "local", Group = "Always" });
+                c.ManualGroups.Add("Always");
+                return c;
+            }
+            var pg = new HeadlessPlanner(); pg.Seed(home);
+            var g1 = pg.PlanTunnel(GCfg(), office2, new[] { "Lab", "Mesh", "Home" });
+            Check(g1.Count == 2 && g1[0] is { Kind: HeadlessActionKind.Disconnect, Tunnel: "Lab" } && g1[1] is { Kind: HeadlessActionKind.Connect, Tunnel: "Work" },
+                  "planner: per group, activate stops only its own group");
+            var g2 = pg.PlanTunnel(GCfg(), new NetworkSnapshot(new[] { Net("HomeWifi") }), new[] { "Work", "Mesh", "Home" });
+            Check(g2.Count == 2 && g2.All(a => a.Kind == HeadlessActionKind.Disconnect) && !g2.Any(a => a.Tunnel == "Mesh"),
+                  "planner: per group, disconnect leaves a not-automated group up");
+            var gm = GCfg(); gm.Rules[0].Tunnel = "Mesh";
+            var pg2 = new HeadlessPlanner(); pg2.Seed(home);
+            Check(pg2.PlanTunnel(gm, office2, new[] { "Work" }).Count == 0, "planner: per group, a not-automated tunnel is never connected");
 
             // unknown tunnel in the rule
             var cfgBad = Cfg(); cfgBad.Rules[0].Tunnel = "Nope";

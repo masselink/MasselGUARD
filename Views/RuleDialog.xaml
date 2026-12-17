@@ -166,6 +166,17 @@
                                FontFamily="{DynamicResource Theme.FontFamily}"
                                FontSize="9" Foreground="{DynamicResource TextMuted}"
                                TextWrapping="Wrap"/>
+                    <!-- Automation per tunnel group (#85): which group a rule without a tunnel stops -->
+                    <StackPanel x:Name="ScopePanel" Visibility="Collapsed">
+                        <TextBlock Text="{Binding [RuleDialogScopeLabel], Source={x:Static local:Lang.Instance}}"
+                                   FontFamily="{DynamicResource Theme.FontFamily}"
+                                   FontSize="10" Foreground="{DynamicResource TextMuted}" Margin="0,10,0,4"/>
+                        <ComboBox x:Name="ScopeBox" Margin="0,0,0,4"/>
+                        <TextBlock Text="{Binding [RuleDialogScopeHint], Source={x:Static local:Lang.Instance}}"
+                                   FontFamily="{DynamicResource Theme.FontFamily}"
+                                   FontSize="9" Foreground="{DynamicResource TextMuted}"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
                 </StackPanel>
 
                 <!-- DNS (optional) - applies on the trigger, with or without a tunnel.

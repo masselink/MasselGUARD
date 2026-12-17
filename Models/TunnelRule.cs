@@ -231,6 +231,12 @@ namespace MasselGUARD.Models
             }
         }
 
+        /// <summary>Issue #85, used only with <c>AppConfig.GroupAutomation</c> on: which tunnel group a rule WITHOUT a tunnel
+        /// ("disconnect") stops. Null = every automated group (the classic meaning); "" = the tunnels without a group;
+        /// any other value = that group. A rule that names a tunnel always acts in that tunnel's group.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? DisconnectGroup { get; set; }
+
         /// <summary>"wifi" | "ethernet" | "vpn" | "any"</summary>
         public string NetworkType
         {

@@ -30,6 +30,7 @@ namespace MasselGUARD.Models
             NetworkMatchBy.AdapterDesc    => "adapter description",
             NetworkMatchBy.AdapterMac     => "adapter MAC",
             NetworkMatchBy.NearbySsid     => "nearby Wi-Fi",
+            NetworkMatchBy.PublicIp       => "public IP",
             _                         => "SSID",
         };
 

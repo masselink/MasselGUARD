@@ -15,8 +15,10 @@ namespace MasselGUARD.Services
 
         /// <param name="Details">Extra decision lines for the activity log (which rule won at which
         /// priority, which other rules also matched). Null when there is nothing to add.</param>
+        /// <param name="DisconnectGroup">Issue #85, only read with <c>AppConfig.GroupAutomation</c> on: the tunnel group a
+        /// Disconnect stops (null = every automated group, "" = the tunnels without a group). See <see cref="GroupScope"/>.</param>
         public record RuleResult(ActionKind Action, string? TunnelName, string Reason,
-                                 IReadOnlyList<string>? Details = null);
+                                 IReadOnlyList<string>? Details = null, string? DisconnectGroup = null);
 
         private static readonly RuleResult DoNothing =
             new(ActionKind.None, null, "No matching rule");
@@ -102,7 +104,8 @@ namespace MasselGUARD.Services
                                 $"matched but is lower in the table (position {cfg.Rules.IndexOf(other) + 1})");
 
                 if (string.IsNullOrEmpty(match.Tunnel))
-                    return new(ActionKind.Disconnect, null, $"Rule: {what} → disconnect", details);
+                    return new(ActionKind.Disconnect, null, $"Rule: {what} → disconnect{GroupScope.ScopeSuffix(cfg, match.DisconnectGroup)}",
+                               details, match.DisconnectGroup);
                 return new(ActionKind.Activate, match.Tunnel, $"Rule: {what} → {match.Tunnel}", details);
             }
 
@@ -128,7 +131,8 @@ namespace MasselGUARD.Services
                 r.ExecutionCount++;
                 string side = isTrusted.Value ? "Trusted network" : "Untrusted network";
                 return string.IsNullOrEmpty(r.Tunnel)
-                    ? new(ActionKind.Disconnect, null, $"{side}: {net} → disconnect")
+                    ? new(ActionKind.Disconnect, null, $"{side}: {net} → disconnect{GroupScope.ScopeSuffix(cfg, r.DisconnectGroup)}",
+                          null, r.DisconnectGroup)
                     : new(ActionKind.Activate, r.Tunnel, $"{side}: {net} → {r.Tunnel}");
             }
 
@@ -190,7 +194,8 @@ namespace MasselGUARD.Services
                 if (!IsWithinSchedule(r, now)) continue;
 
                 return string.IsNullOrEmpty(r.Tunnel)
-                    ? new(ActionKind.Disconnect, null, $"Schedule: {r.RuleName}")
+                    ? new(ActionKind.Disconnect, null, $"Schedule: {r.RuleName}{GroupScope.ScopeSuffix(cfg, r.DisconnectGroup)}",
+                          null, r.DisconnectGroup)
                     : new(ActionKind.Activate, r.Tunnel, $"Schedule: {r.RuleName}");
             }
             return DoNothing;

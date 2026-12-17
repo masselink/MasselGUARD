@@ -2675,7 +2675,9 @@ namespace MasselGUARD
                 existingTunnel: rule.Tunnel,
                 executionCount: rule.ExecutionCount,
                 tunnels:        GetAvailableTunnels(),
-                existingConditions: rule.EffectiveConditions.Select(c => c.Clone()).ToList()) { Owner = this };
+                existingConditions: rule.EffectiveConditions.Select(c => c.Clone()).ToList(),
+                existingDisconnectGroup: rule.DisconnectGroup,
+                publicIpEnabled: ConfigSvc.Config.PublicIpEnabled) { Owner = this };
             if (dlg.ShowDialog() != true) return;
             rule.Name   = dlg.ResultName;
             rule.SetConditions(dlg.ResultConditions);
@@ -3585,7 +3587,9 @@ namespace MasselGUARD
                 simpleMode:     ConfigSvc.Config.SimpleWifiMode,
                 prefillConditions: prefill,
                 prefillNetworkLabel: label,
-                scanNearby: NearbyScanFunc())
+                scanNearby: NearbyScanFunc(),
+                disconnectGroups: ScopeGroupChoices(),
+                publicIpEnabled: ConfigSvc.Config.PublicIpEnabled)
                 { Owner = this };
             if (dlg.ShowDialog() != true) return;
             var rule = new Models.TunnelRule
@@ -3598,6 +3602,7 @@ namespace MasselGUARD
                 Days         = dlg.ResultDays,
                 TrustedWhen  = dlg.ResultTrustedWhen,
                 DnsProfileId = dlg.ResultDnsProfileId,
+                DisconnectGroup = dlg.ResultDisconnectGroup,
             };
             rule.SetConditions(dlg.ResultConditions);   // network rules: the AND-ed conditions (empty for other kinds)
             ConfigSvc.Config.Rules.Add(rule);
@@ -3713,7 +3718,10 @@ namespace MasselGUARD
                 listAdapters:   NetworkMonitor.ListPhysicalAdapters,
                 recentNetworks: () => HistorySvc.SsidEntries,
                 simpleMode:     ConfigSvc.Config.SimpleWifiMode,
-                scanNearby:     NearbyScanFunc())
+                scanNearby:     NearbyScanFunc(),
+                disconnectGroups: ScopeGroupChoices(),
+                existingDisconnectGroup: rule.DisconnectGroup,
+                publicIpEnabled: ConfigSvc.Config.PublicIpEnabled)
                 { Owner = this };
             if (dlg.ShowDialog() != true) return;
             rule.Kind        = dlg.ResultKind;
@@ -3725,6 +3733,7 @@ namespace MasselGUARD
             rule.Days        = dlg.ResultDays;
             rule.TrustedWhen = dlg.ResultTrustedWhen;
             rule.DnsProfileId = dlg.ResultDnsProfileId;
+            rule.DisconnectGroup = dlg.ResultDisconnectGroup;
             if (dlg.ResultNewCounterValue >= 0) rule.ExecutionCount = dlg.ResultNewCounterValue;
             LogSvc.Ok($"Rule updated: {rule.RuleName}");
             if (dlg.ResultNewCounterValue >= 0)
@@ -3760,6 +3769,13 @@ namespace MasselGUARD
         /// <summary>Live snapshot of the connected Wi-Fi / wired networks (SSID from the WLAN service).
         /// May block ~1.5 s per adapter on the gateway ARP lookup - call off the UI thread.</summary>
         internal NetworkSnapshot CaptureNetworkSnapshot() => _vm.CaptureNetwork(forceMac: true);
+
+        /// <summary>Automation per group (#85): the group names the rule dialog offers as a disconnect scope, or null while the
+        /// setting is off (then the dialog shows no scope).</summary>
+        private IReadOnlyList<string>? ScopeGroupChoices() =>
+            ConfigSvc.Config.GroupAutomation
+                ? ConfigSvc.Config.TunnelGroups.Select(g => g.Name).Where(n => !string.IsNullOrWhiteSpace(n)).ToList()
+                : null;
 
         /// <summary>The rule dialog's nearby-Wi-Fi scan (#86): null while the setting is off, so the condition is not offered.</summary>
         private Func<IReadOnlyList<string>?>? NearbyScanFunc() =>
@@ -4288,16 +4304,24 @@ namespace MasselGUARD
                 // Kind-aware display comes straight from the rule (handles wifi / schedule / trusted).
                 RuleName       = r.RuleName;
                 NotUsed        = !NetworkMatcher.IsRuleUsed(main.ConfigSvc.Config, r);
+                var cfgR       = main.ConfigSvc.Config;
                 Ssid           = r.SsidDisplay + (NotUsed ? "   ⊘ " + Lang.T(NetworkMatcher.NearbyUnsafe(r) ? "RuleNotUsedNearbyUnsafe"
-                                                                          : !main.ConfigSvc.Config.NearbyWifiEnabled && NetworkMatcher.UsesNearby(r)
-                                                                            ? "RuleNotUsedNearby" : "RuleNotUsedSimple") : "");
+                                                                          : NetworkMatcher.PublicIpUnsafe(r) ? "RuleNotUsedPublicIpUnsafe"
+                                                                          : !cfgR.NearbyWifiEnabled && NetworkMatcher.UsesNearby(r)
+                                                                            ? "RuleNotUsedNearby"
+                                                                          : !cfgR.PublicIpEnabled && NetworkMatcher.UsesPublicIp(r)
+                                                                            ? "RuleNotUsedPublicIp" : "RuleNotUsedSimple") : "");
                 TunnelName     = string.IsNullOrEmpty(r.Tunnel) ? "" : r.Tunnel;
                 // Tunnel action: a tunnel connects; an empty tunnel disconnects, except for a DNS-only
                 // rule (empty tunnel + a DNS profile), which has no tunnel action (issue #76) and only
                 // shows its profile in the DNS column.
                 ActionLabel    = !string.IsNullOrEmpty(r.Tunnel)      ? Lang.T("RuleActionConnect")
                                : DnsPolicy.IsDnsOnly(r)              ? "-"
-                               :                                       Lang.T("RuleActionDisconnect");
+                               :                                       Lang.T("RuleActionDisconnect")
+                                   // Automation per group (#85): which group the disconnect stops.
+                                   + (cfgR.GroupAutomation && r.DisconnectGroup != null
+                                        ? " (" + (GroupScope.GroupKey(cfgR, r.DisconnectGroup) is { Length: > 0 } gk ? gk : Lang.T("RuleScopeNoGroup")) + ")"
+                                        : "");
                 IsHighlighted  = filter != null && r.Tunnel == filter;
                 ExecutionCount = r.ExecutionCount;
                 // Resolve the DNS profile name (if the rule sets one) for the combined column.

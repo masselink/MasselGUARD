@@ -44,6 +44,8 @@ namespace MasselGUARD.Services
             if (cfg.NearbyWifiEnabled)
                 S(net.NearbySsids == null ? "Nearby Wi-Fi: unknown (the list of nearby networks cannot be read)"
                                           : $"Nearby Wi-Fi: {(net.NearbySsids.Count == 0 ? "none" : string.Join(", ", net.NearbySsids))}", SimLevel.Muted, 1);
+            if (cfg.PublicIpEnabled)
+                S(net.PublicIp == null ? "Public IP: unknown (not looked up, or the lookup failed)" : $"Public IP: {net.PublicIp}", SimLevel.Muted, 1);
 
             // ── 1. Automation switches ────────────────────────────────────────
             S("1. Automation", SimLevel.Info);
@@ -81,8 +83,12 @@ namespace MasselGUARD.Services
                         {
                             S(NetworkMatcher.NearbyUnsafe(r)
                                 ? $"{head}: a nearby Wi-Fi rule that disconnects or uses \"is not nearby\" could be steered by a fake Wi-Fi name, skipped."
+                                : NetworkMatcher.PublicIpUnsafe(r)
+                                ? $"{head}: uses \"public IP is not\", which a blocked lookup would silently switch off, skipped."
                                 : !cfg.NearbyWifiEnabled && NetworkMatcher.UsesNearby(r)
                                 ? $"{head}: uses nearby Wi-Fi, which is off in Settings, skipped."
+                                : !cfg.PublicIpEnabled && NetworkMatcher.UsesPublicIp(r)
+                                ? $"{head}: uses the public IP, which is off in Settings, skipped."
                                 : $"{head}: not used in Simple Wi-Fi mode (more than a plain SSID condition), skipped.", SimLevel.Muted, 1);
                             continue;
                         }
@@ -98,14 +104,14 @@ namespace MasselGUARD.Services
                             string why = c.Not && c.By == NetworkMatchBy.GatewayMac && string.IsNullOrEmpty(net.GatewayMac)
                                 ? " (the gateway MAC is unknown, so a negation cannot be confirmed)" : "";
                             if (st == null)
-                                S($"{c.ToPlain().Replace("NOT ", "")} {(c.Not ? "is not" : "is")}: unknown (the nearby list cannot be read)", SimLevel.Muted, 2);
+                                S($"{c.ToPlain().Replace("NOT ", "")} {(c.Not ? "is not" : "is")}: unknown ({(c.By == NetworkMatchBy.PublicIp ? "the public IP is not known" : "the nearby list cannot be read")})", SimLevel.Muted, 2);
                             else
                                 S($"{c.ToPlain().Replace("NOT ", "")} {(c.Not ? "is not" : "is")}: {(holds ? "holds" : "fails")}{why}",
                                   holds ? SimLevel.Good : SimLevel.Bad, 2);
                         }
                         var state = NetworkMatcher.RuleState(r, net);
                         bool all = state == true;
-                        if (state == null)              S("nearby Wi-Fi is unknown: no match, the next rule or the default decides.", SimLevel.Bad, 2);
+                        if (state == null)              S("a condition is unknown: no match, the next rule or the default decides.", SimLevel.Bad, 2);
                         else if (!all)                  S("not all conditions hold: no match.", SimLevel.Bad, 2);
                         else if (!decided)              { S("all conditions hold: FIRST MATCH, this rule decides.", SimLevel.Good, 2); decided = true; winner = r; }
                         else                            S("all conditions hold, but a rule higher in the table already matched: ignored.", SimLevel.Muted, 2);
@@ -180,7 +186,8 @@ namespace MasselGUARD.Services
         public static NetworkIdentity Describe(bool wired, string? ssid, bool open, string? dnsSuffix,
                                                string? gatewayMac, IEnumerable<string>? subnets,
                                                string? adapterName = null, string? adapterDescription = null,
-                                               string? adapterMac = null, IEnumerable<string>? nearbySsids = null) =>
+                                               string? adapterMac = null, IEnumerable<string>? nearbySsids = null,
+                                               string? publicIp = null) =>
             new("simulated",
                 string.IsNullOrWhiteSpace(adapterName) ? (wired ? "Wired (simulated)" : "Wi-Fi (simulated)") : adapterName.Trim(),
                 wired ? NetworkIdentity.KindWired : NetworkIdentity.KindWifi,
@@ -195,6 +202,7 @@ namespace MasselGUARD.Services
                 AdapterDescription = string.IsNullOrWhiteSpace(adapterDescription) ? null : adapterDescription.Trim(),
                 AdapterMac         = NetworkMatcher.NormalizeMac(adapterMac),
                 NearbySsids        = nearbySsids?.Select(s => s.Trim()).Where(s => s.Length > 0).ToList(),   // null = unknown
+                PublicIp           = PublicIpProbe.ParseAnswer(publicIp),                                     // null = unknown
             };
 
         // ── Self-test (run via `MasselGUARDcli selftest`) ─────────────────────
@@ -290,13 +298,31 @@ namespace MasselGUARD.Services
             Check("sim-nearby-seen", nSeen.Winner == rNear && nSeen.Tunnel.TunnelName == "Office");
             var nUnk = Run(nearCfg, Describe(true, null, false, null, null, null), now);
             Check("sim-nearby-unknown", nUnk.Winner != rNear && nUnk.Tunnel.TunnelName == "Full"
-                                        && nUnk.Steps.Any(s => s.Text.Contains("nearby Wi-Fi is unknown")));
+                                        && nUnk.Steps.Any(s => s.Text.Contains("a condition is unknown")));
             var rNearOff = Net("", "Desk off", C("nearby", "OfficeWiFi"));   // a nearby rule that disconnects is never used
             var offCfg = new AppConfig { EnableTunnels = true, NearbyWifiEnabled = true, DefaultAction = "activate", DefaultTunnel = "Full", Rules = { rNearOff } };
             var nOff = Run(offCfg, Describe(true, null, false, null, null, null, nearbySsids: new[] { "OfficeWiFi" }), now);
             Check("sim-nearby-disconnect-skipped", nOff.Winner != rNearOff && nOff.Tunnel.TunnelName == "Full"
                                                    && nOff.Steps.Any(s => s.Text.Contains("fake Wi-Fi name")));
             Check("sim-describe-nearby-unknown", Describe(true, null, false, null, null, null).NearbySsids == null);
+
+            // Public IP (#87): a known office address matches; unknown falls through; "is not" is never used.
+            var ipCfg = new AppConfig { EnableTunnels = true, PublicIpEnabled = true, DefaultAction = "activate", DefaultTunnel = "Full" };
+            var rLine = Net("", "Office line", C("publicip", "203.0.113.0/24"));   // at the office: no tunnel
+            ipCfg.Rules.Add(rLine);
+            var ipSeen = Run(ipCfg, Describe(true, null, false, null, null, null, publicIp: "203.0.113.9"), now);
+            Check("sim-publicip-seen", ipSeen.Winner == rLine && ipSeen.Tunnel.Action == RuleEngine.ActionKind.Disconnect);
+            var ipUnk = Run(ipCfg, Describe(true, null, false, null, null, null), now);
+            Check("sim-publicip-unknown", ipUnk.Winner != rLine && ipUnk.Tunnel.TunnelName == "Full"
+                                          && ipUnk.Steps.Any(s => s.Text.Contains("public IP is not known")));
+            var ipOther = Run(ipCfg, Describe(true, null, false, null, null, null, publicIp: "198.51.100.1"), now);
+            Check("sim-publicip-other", ipOther.Tunnel.TunnelName == "Full");
+            var rNot = Net("Full", "Not office", new RuleCondition { By = "publicip", Value = "203.0.113.0/24", Not = true });
+            var notCfg = new AppConfig { EnableTunnels = true, PublicIpEnabled = true, Rules = { rNot } };
+            var ipNot = Run(notCfg, Describe(true, null, false, null, null, null, publicIp: "198.51.100.1"), now);
+            Check("sim-publicip-not-skipped", ipNot.Winner == null && ipNot.Steps.Any(s => s.Text.Contains("blocked lookup")));
+            Check("sim-describe-publicip", Describe(true, null, false, null, null, null, publicIp: "192.168.1.1").PublicIp == null
+                                           && Describe(true, null, false, null, null, null, publicIp: " 203.0.113.9 ").PublicIp == "203.0.113.9");
 
             return (pass, fail, failures);
         }

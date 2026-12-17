@@ -168,6 +168,8 @@ Wi-Fi events only trigger an evaluation. Rules, DNS and the network history work
 
 **Unknown and faked Nearby Wi-Fi** (#86 + security review): `NetworkMatcher.ConditionState`/`RuleState` return null for a nearby condition without a scan; such a rule does not match, so step 3 falls through to the next rule, the trusted rules and the default. Because anyone can broadcast a Wi-Fi name, `TrustState` ignores `nearby:` entries and `NearbyUnsafe` (part of `IsRuleUsed`) drops nearby rules that disconnect or say "is not nearby". With the setting off, rules that use it are not used (`IsRuleUsed`).
 
+**Public IP condition (#87)**: `NetworkMatchBy.PublicIp` (`"publicip"`) and the trusted entry `publicip:<cidr list>`, behind `AppConfig.PublicIpEnabled` + `PublicIpLookupUrl` (both off/empty by default, `automation` preset block). `Services/PublicIpProbe` (CLI-shared, selftest suite `PublicIpProbe`) checks the URL (https only, no user info or fragment, 300 chars), sends one GET without proxy, cookies or redirects (5 s, 256 bytes) and accepts only a single public IPv4/IPv6 address (private, CGNAT, loopback, link-local, ULA, multicast and mapped addresses are refused). `MainViewModel` asks it off the UI thread only while no tunnel is up, caches the answer per primary network (`NetworkMatcher.PublicIpKey`: adapter, kind, SSID, suffix, gateway, subnets) and puts it on the primary identity (`WithPublicIp`, `NetworkIdentity.PublicIp`, **null = unknown**); a failure is retried after 60 s. Unknown = no match, like Nearby Wi-Fi. `NetworkMatcher.PublicIpUnsafe` (part of `IsRuleUsed`) never uses a rule with "public IP is not", and the rule dialog refuses it, because a blocked lookup would make it true. Not used headless.
+
 When the last network disappears, `EvaluateWifiDisconnected` applies the default action only if it is *disconnect*. Schedule rules are evaluated separately by `EvaluateSchedules`.
 
 `MainViewModel.ApplyRuleResult` carries out the result: *activate* disconnects the other active tunnels and connects the target (`ActivateTarget`); a reached data cap with *Kill at cap* asks first.
@@ -258,6 +260,8 @@ Only `.bat`, `.cmd` and `.ps1` are run. `.ps1` → `powershell.exe -ExecutionPol
 
 Each tunnel can be assigned to a named group. Groups are managed in Settings → WireGuard. The tunnel list shows: All · group tabs · Uncategorized. `RebuildTunnelGroups()` builds the tab strip; selection is preserved by name across rebuilds.
 
+**Automation per tunnel group (#85).** `AppConfig.GroupAutomation` (off by default) and `ManualGroups` (groups automation leaves alone; `""` = tunnels without a group), both in the `automation` preset block. The pure, CLI-shared `Services/GroupScope` (selftest suite `GroupScope`) decides: `GroupKey` (a group that no longer exists counts as no group), `IsAutomated`/`TunnelAutomated`, `TunnelsToStop(cfg, result, active)` (a connect stops only the same group; a disconnect stops `RuleResult.DisconnectGroup`: null = every automated group, `""` = no group, a name = that group) and `MayActivate`. Used by `MainViewModel.ApplyRuleResult`/`ActivateTarget`, the connect retry (`RetryInScope`, `CheckAutoConnectRetry`), the end of a schedule window and `HeadlessPlanner.PlanTunnel`. `TunnelRule.DisconnectGroup` is set in the rule dialog; `RuleEngine` passes it into the result and appends `GroupScope.ScopeSuffix` to the reason (localized by `LocalizeReason`). `GroupScope.RenameGroup` moves tunnels, rules, `ManualGroups` and `DefaultGroup` when Settings renames a group. With the setting off every helper returns the old behaviour (one tunnel at a time).
+
 ---
 
 ## 10. Quick Connect
@@ -330,11 +334,13 @@ Serialised from `Models/AppConfig.cs`, which is the full list of settings. A few
 |---|---|
 | `Tunnels`, `TunnelGroups` | Tunnel entries (no key material) and groups |
 | `Rules` | Automation rules, in evaluation order |
-| `TrustedNetworks` | Trusted list: SSIDs and `suffix:` / `mac:` / `subnet:` entries (`nearby:` entries are ignored) |
+| `TrustedNetworks` | Trusted list: SSIDs and `suffix:` / `mac:` / `subnet:` / `publicip:` entries (`nearby:` entries are ignored) |
 | `DefaultAction`, `DefaultTunnel` | `"none"` / `"disconnect"` / `"activate"` and its tunnel |
 | `OpenWifiTunnel`, `ConnectOnStartTunnel` | Tunnel names |
 | `ManualMode`, `PrimaryNetworkMode` | Automation off; how the primary network is chosen |
 | `NearbyWifiEnabled` | Nearby Wi-Fi rule conditions (off by default) |
+| `GroupAutomation`, `ManualGroups` | Automation per tunnel group (off by default) and the groups it leaves alone |
+| `PublicIpEnabled`, `PublicIpLookupUrl` | Public IP rule condition (off by default) and the https lookup address |
 | `KillSwitchMode`, `AutoReconnectMode` | Global modes |
 | `DnsProfiles` and other `Dns*` keys | [Section 44](#44-dns-automation) |
 | `Language`, `ActiveTheme`, `SystemThemeMode`, `LogLevelSetting` | Interface and logging |

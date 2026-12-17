@@ -293,6 +293,29 @@ namespace MasselGUARD.Models
         /// Off by default; while off, rules with the condition are not used and <c>nearby:</c> entries are ignored.</summary>
         public bool NearbyWifiEnabled { get; set; } = false;
 
+        /// <summary>Issue #85: every tunnel group is its own automation scope. A rule, the default action or open-network
+        /// protection that connects a tunnel stops only the other tunnels of THAT group, so tunnels of different groups
+        /// can be up at the same time; a rule without a tunnel stops the group in its <c>TunnelRule.DisconnectGroup</c>
+        /// (every automated group when null). Groups in <see cref="ManualGroups"/> are never touched by the automation.
+        /// Tunnels without a group (or with a group that no longer exists) form one group. Off by default: then every
+        /// automatic connect stops all other tunnels and every automatic disconnect stops them all, as before.</summary>
+        public bool GroupAutomation { get; set; } = false;
+
+        /// <summary>Issue #85: tunnel groups the automation leaves alone (only used with <see cref="GroupAutomation"/> on):
+        /// no rule, schedule, default action or open-network protection connects or stops their tunnels. "" = the
+        /// tunnels without a group.</summary>
+        public List<string> ManualGroups { get; set; } = new();
+
+        /// <summary>Issue #87: allow the "public IP address is X" rule condition and <c>publicip:</c> trusted entries. The
+        /// app then asks <see cref="PublicIpLookupUrl"/> (and only that address) which address the internet sees, once
+        /// per network, and only while no tunnel is up. Off by default; while off, nothing is sent and rules with the
+        /// condition are not used.</summary>
+        public bool PublicIpEnabled { get; set; } = false;
+
+        /// <summary>Issue #87: the https address the user entered that answers with the caller's public IP as plain text
+        /// (nothing is filled in by the app). Empty = the condition stays unknown.</summary>
+        public string PublicIpLookupUrl { get; set; } = "";
+
         /// <summary>With the MasselGUARD service installed: keep applying the network rules (tunnel + DNS) from the
         /// service while no window is open, e.g. before sign-in. The window pushes its config to the service and
         /// the service hands control back when a window renews its lease. Off by default.</summary>

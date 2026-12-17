@@ -31,6 +31,9 @@ namespace MasselGUARD.Views
             // Nearby Wi-Fi (#86) is only asked for while the setting is on.
             var nearbyVis = main.ConfigSvc.Config.NearbyWifiEnabled ? Visibility.Visible : Visibility.Collapsed;
             NearbyLabel.Visibility = nearbyVis; NearbyRow.Visibility = nearbyVis;
+            // Public IP (#87) the same way.
+            var ipVis = main.ConfigSvc.Config.PublicIpEnabled ? Visibility.Visible : Visibility.Collapsed;
+            PublicIpLabel.Visibility = ipVis; PublicIpBox.Visibility = ipVis;
         }
 
         private bool IsWired => (KindBox.SelectedItem as ComboBoxItem)?.Tag is true;
@@ -81,6 +84,7 @@ namespace MasselGUARD.Views
             AdapterMacBox.Text  = a.AdapterMac ?? "";
             NearbyBox.Text      = a.NearbySsids == null ? "" : string.Join(", ", a.NearbySsids);
             NearbyUnknownCheck.IsChecked = a.NearbySsids == null;
+            PublicIpBox.Text    = a.PublicIp ?? "";
         }
 
         // ── Run the test ──────────────────────────────────────────────────────────────
@@ -102,10 +106,14 @@ namespace MasselGUARD.Views
             string adMac = AdapterMacBox.Text.Trim();
             if (adMac.Length > 0 && NetworkMatcher.NormalizeMac(adMac) == null) { Notice(Lang.T("RuleMacInvalid")); AdapterMacBox.Focus(); return; }
 
+            string pip = PublicIpBox.Text.Trim();
+            if (pip.Length > 0 && PublicIpProbe.ParseAnswer(pip) == null) { Notice(Lang.T("RulePublicIpInvalid")); PublicIpBox.Focus(); return; }
+
             var net = RuleSimulator.Describe(IsWired, SsidBox.Text, OpenCheck.IsChecked == true,
                                              SuffixBox.Text, mac, subnets,
                                              AdapterNameBox.Text, AdapterDescBox.Text, adMac,
-                                             NearbyUnknownCheck.IsChecked == true ? null : NetworkMatcher.SplitAlternatives(NearbyBox.Text));
+                                             NearbyUnknownCheck.IsChecked == true ? null : NetworkMatcher.SplitAlternatives(NearbyBox.Text),
+                                             pip.Length == 0 ? null : pip);
             var result = RuleSimulator.Run(_main.ConfigSvc.Config, net, DateTime.Now);
             Render(result);
         }

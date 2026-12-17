@@ -212,6 +212,17 @@ The footer has toggles for **⚡ Default action**, **🔓 Open network protectio
 
 Create and manage groups in **Settings → WireGuard → Tunnel groups**: name, colour, hide/show the group tab, set a startup default, reorder and delete. **Drag a tunnel onto a group tab** to move it into that group.
 
+### Automation per tunnel group
+
+Normally only one tunnel is up at a time when automation decides: when a rule, the default action or open-network protection connects a tunnel, every other tunnel is stopped. With **Automation per tunnel group** on (Settings → Automation, off by default) each group is its own scope:
+
+- Connecting a tunnel stops only the other tunnels **of the same group**. Tunnels of other groups stay up, so for example a work tunnel and a home-lab tunnel can both run.
+- A rule **without a tunnel** (a disconnect rule) stops the group you choose in the rule dialog under *Without a tunnel, stop the tunnels of*: all automated groups (the default), tunnels without a group, or one group. The Automation panel shows the group next to *Disconnect*.
+- In Settings → Automation you can untick groups: automation then never connects or stops tunnels of those groups, they are left to you. The tunnels without a group are one entry in that list.
+- Renaming a group in Settings takes its tunnels, its rules and the list of groups left to you along.
+- A failed automatic connect (retry) is only stopped by a decision about the same group.
+- Not built: a rule condition "tunnel X is connected", and a default tunnel per group.
+
 ### Drag to reorder
 
 Drag tunnel rows to reorder them within the current group. A drop line shows exactly where the tunnel will land.
@@ -368,6 +379,16 @@ With **Nearby Wi-Fi networks in rules** turned on (Settings → Automation, off 
 - **A Wi-Fi name can be faked:** anyone can name a hotspot after your network. So a nearby condition is only used in rules that **connect a tunnel or set DNS**, and only as *is nearby*. A rule that disconnects, or uses *is not nearby*, stays in the list dimmed and is not used, and `nearby:` entries in the trusted list are ignored. A fake hotspot can at most bring up one of your own tunnels; it can never switch the untrusted-network protection off.
 - With the setting off, rules that use it stay in the list, dimmed, and are not used.
 - Not used by the background service while no window is open (it cannot read the list), or while no network is connected.
+
+### Public IP address
+
+With **Public IP address in rules** turned on (Settings → Automation, off by default) and a lookup address filled in, a rule can check the address **the internet sees** for this network, for example the fixed address of your office line. The condition value is one address or a range (`203.0.113.0/24`), several separated by commas; the trusted list accepts `publicip:203.0.113.0/24`.
+
+- **You choose the lookup service:** MasselGUARD asks only the https address you enter (it must answer with your address as plain text, such as your own server). Nothing is sent while the setting is off or no rule or trusted entry uses it.
+- **Once per network, only while no tunnel is up:** through a tunnel the answer would be the VPN's address. The answer is kept per network; the setting shows what this network is seen as.
+- **Unknown is no match:** when it cannot be asked (a tunnel was already up when you joined the network, the kill switch blocks it, the service does not answer or answers with something that is not a public address), the condition is unknown, the rule does not match and the next rule or the default action decides.
+- **"Is not" is refused:** anyone on the local network can block the lookup, so *public IP is not* would switch protection off without a sign. Use *public IP is* for the trusted place and let the default action protect everywhere else.
+- Not used by the background service while no window is open.
 
 ### Rule evaluation order
 
@@ -582,10 +603,12 @@ The rules themselves are on the main window; this page holds the settings around
 
 - **Default Action** - Do nothing / Disconnect all tunnels / Activate tunnel
 - **Open Network Protection** - the tunnel for passwordless Wi-Fi
-- **Trusted networks (SSIDs)** - one entry per line; **Add current WiFi network** appends the one you're on. A bare name is a Wi-Fi SSID; `suffix:corp.example.com`, `mac:aa:bb:cc:00:11:22` and `subnet:10.20.0.0/16` match a network by DNS suffix, router MAC or subnet. `nearby:` entries are ignored here: anyone can broadcast a Wi-Fi name. Used by *Trusted networks* rules
+- **Trusted networks (SSIDs)** - one entry per line; **Add current WiFi network** appends the one you're on. A bare name is a Wi-Fi SSID; `suffix:corp.example.com`, `mac:aa:bb:cc:00:11:22` and `subnet:10.20.0.0/16` match a network by DNS suffix, router MAC or subnet. `publicip:203.0.113.0/24` trusts a network by the address the internet sees (needs *Public IP address in rules*; while it is not known the entry does not count). `nearby:` entries are ignored here: anyone can broadcast a Wi-Fi name. Used by *Trusted networks* rules
 - **Primary network** - when Wi-Fi and a cable (or mobile broadband) are connected at the same time, which one decides the tunnel: *Follow Windows (best default route)*, the default, *Prefer wired* or *Prefer Wi-Fi*. On a tie, wired comes before Wi-Fi and Wi-Fi before mobile broadband. DNS rules apply to every connected adapter
 - **Simple Wi-Fi mode** - only Wi-Fi networks are considered, so a docked cable never takes over, and only rules with one Wi-Fi name condition are used; other rules stay in the list, dimmed
 - **Nearby Wi-Fi networks in rules** - off by default. Lets a rule check whether a Wi-Fi network is in range, see [Nearby Wi-Fi](#nearby-wi-fi). The card warns that it needs Windows Location and that a network name is weak proof, and shows the current problem when the list cannot be read
+- **Automation per tunnel group** - off by default. Each tunnel group becomes its own scope, and you can untick groups that automation must leave alone, see [Automation per tunnel group](#automation-per-tunnel-group)
+- **Public IP address in rules** - off by default, with the lookup address (https). The card warns what is sent and when, that the answer is trusted, and shows what this network is seen as or the current problem, see [Public IP address](#public-ip-address)
 - **Keep automation running when MasselGUARD is closed** - needs the [background service](#37-background-service). While no window is open the service keeps applying your rules (tunnel and DNS); closing MasselGUARD then leaves tunnels and the kill switch in place. Off by default.
 - **Display** - the switch that shows the Automation panel on the main window, and *Show Rules column*, which removes the Rules column from both the tunnel list and the DNS profile list
 

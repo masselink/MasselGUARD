@@ -366,6 +366,17 @@ namespace MasselGUARD.Cli
                 wifiOnly: cfg.SimpleWifiMode,
                 nearbySsids: Services.NetworkMatcher.FilterNearby(nearbyScan?.Ssids, nearbyInUse));
 
+            // Public IP (#87): asked (once, at the address the user entered) only when the setting is on, a rule or trusted
+            // entry uses it and no tunnel is up - the same conditions as the window.
+            bool ipInUse = Services.NetworkMatcher.PublicIpInUse(cfg);
+            bool tunnelUp = cfg.Tunnels.Any(t => IsActive(t));
+            Services.PublicIpProbe.Result? ip = null;
+            if (ipInUse && snap.Primary != null && !tunnelUp)
+            {
+                ip = Services.PublicIpProbe.RunAsync(cfg.PublicIpLookupUrl).GetAwaiter().GetResult();
+                snap = Services.NetworkMatcher.WithPublicIp(snap, ip.Ip);
+            }
+
             var now    = DateTime.Now;
             var engine = new Services.RuleEngine();
             var tunnel = engine.EvaluateNetwork(cfg, snap.Primary);
@@ -389,6 +400,11 @@ namespace MasselGUARD.Cli
                         enabled = cfg.NearbyWifiEnabled, in_use = nearbyInUse.OrderBy(x => x).ToList(),
                         nearby = Services.NetworkMatcher.FilterNearby(nearbyScan?.Ssids, nearbyInUse),
                         problem = nearbyScan?.Problem,
+                    },
+                    public_ip = new
+                    {
+                        enabled = cfg.PublicIpEnabled, in_use = ipInUse, address = ip?.Ip,
+                        problem = ip?.Problem ?? (ipInUse && tunnelUp ? "a tunnel is up, not asked" : null),
                     },
                     networks = snap.Adapters.Select(a => new
                     {
@@ -420,6 +436,16 @@ namespace MasselGUARD.Cli
                 CliOutput.Info($"Nearby Wi-Fi:   in range: {(seen.Count == 0 ? "none" : string.Join(", ", seen))} " +
                                $"(of {string.Join(", ", nearbyInUse.OrderBy(x => x))})");
             }
+            if (!cfg.PublicIpEnabled)
+                CliOutput.Info("Public IP:      off" + (cfg.Rules.Any(Services.NetworkMatcher.UsesPublicIp) ? " (rules that use it are not used)" : ""));
+            else if (!ipInUse)
+                CliOutput.Info("Public IP:      on, not used by any rule or trusted entry");
+            else if (tunnelUp)
+                CliOutput.Info("Public IP:      UNKNOWN - a tunnel is up, so it is not asked; conditions that use it do not match");
+            else if (ip?.Ip == null)
+                CliOutput.Info($"Public IP:      UNKNOWN - {ip?.Problem ?? "no network"}; conditions that use it do not match");
+            else
+                CliOutput.Info($"Public IP:      {ip.Ip} (asked at {cfg.PublicIpLookupUrl.Trim()})");
             if (snap.IsEmpty) CliOutput.Info("Networks:       none connected");
             else
             {
@@ -493,6 +519,8 @@ namespace MasselGUARD.Cli
             var (nmPass,   nmFail,   nmFailures)   = Services.NetworkMonitor.RunSelfTest();
             var (dsPass,   dsFail,   dsFailures)   = Services.DnsService.RunSelfTest();
             var (pcPass,   pcFail,   pcFailures)   = Services.ProcessCapture.RunSelfTest();
+            var (gsPass,   gsFail,   gsFailures)   = Services.GroupScope.RunSelfTest();
+            var (piPass,   piFail,   piFailures)   = Services.PublicIpProbe.RunSelfTest();
 
             foreach (var f in cidrFailures) CliOutput.Error($"FAIL CidrMath {f}");
             foreach (var f in erFailures)   CliOutput.Error($"FAIL EndpointResolver {f}");
@@ -529,10 +557,12 @@ namespace MasselGUARD.Cli
             foreach (var f in nmFailures)   CliOutput.Error($"FAIL NetworkMonitor {f}");
             foreach (var f in dsFailures)   CliOutput.Error($"FAIL DnsService {f}");
             foreach (var f in pcFailures)   CliOutput.Error($"FAIL ProcessCapture {f}");
+            foreach (var f in gsFailures)   CliOutput.Error($"FAIL GroupScope {f}");
+            foreach (var f in piFailures)   CliOutput.Error($"FAIL PublicIpProbe {f}");
 
-            int pass = cidrPass + erPass + efPass + ksPass + backPass + expPass + dnsPass + netPass + rtPass + rePass + smPass + toPass + cpPass + scPass + opPass + rpPass + hkPass + tsPass + arPass + bpPass + ifPass + haPass + crPass + sfPass + ucPass + bcPass + dlPass + dpPass + saPass + svPass + cfPass + wcPass + nmPass + dsPass + pcPass;
-            int fail = cidrFail + erFail + efFail + ksFail + backFail + expFail + dnsFail + netFail + rtFail + reFail + smFail + toFail + cpFail + scFail + opFail + rpFail + hkFail + tsFail + arFail + bpFail + ifFail + haFail + crFail + sfFail + ucFail + bcFail + dlFail + dpFail + saFail + svFail + cfFail + wcFail + nmFail + dsFail + pcFail;
-            if (fail == 0) CliOutput.Ok($"Self-test: {pass} passed (CidrMath {cidrPass}, EndpointResolver {erPass}, EndpointRefresher {efPass}, KillSwitch {ksPass}, Backend {backPass}, Export {expPass}, DnsPolicy {dnsPass}, NetworkMatcher {netPass}, RuleTester {rtPass}, RuleEngine {rePass}, RuleSimulator {smPass}, TempOverride {toPass}, CommandPipe {cpPass}, Shortcut {scPass}, PrivilegedOps {opPass}, PrivilegedRpc {rpPass}, DnsHoldKeeper {hkPass}, TunnelStore {tsPass}, AutostartRunKey {arPass}, BypassPlan {bpPass}, InstallFiles {ifPass}, HeadlessPlanner {haPass}, ConnectRetry {crPass}, SecureFolders {sfPass}, UpdateChecker {ucPass}, BypassClient {bcPass}, DnsServerList {dlPass}, DnsProbe {dpPass}, ScriptApproval {saPass}, SvgPathReader {svPass}, ConfigService {cfPass}, WireGuardConf {wcPass}, NetworkMonitor {nmPass}, DnsService {dsPass}, ProcessCapture {pcPass}).");
+            int pass = cidrPass + erPass + efPass + ksPass + backPass + expPass + dnsPass + netPass + rtPass + rePass + smPass + toPass + cpPass + scPass + opPass + rpPass + hkPass + tsPass + arPass + bpPass + ifPass + haPass + crPass + sfPass + ucPass + bcPass + dlPass + dpPass + saPass + svPass + cfPass + wcPass + nmPass + dsPass + pcPass + gsPass + piPass;
+            int fail = cidrFail + erFail + efFail + ksFail + backFail + expFail + dnsFail + netFail + rtFail + reFail + smFail + toFail + cpFail + scFail + opFail + rpFail + hkFail + tsFail + arFail + bpFail + ifFail + haFail + crFail + sfFail + ucFail + bcFail + dlFail + dpFail + saFail + svFail + cfFail + wcFail + nmFail + dsFail + pcFail + gsFail + piFail;
+            if (fail == 0) CliOutput.Ok($"Self-test: {pass} passed (CidrMath {cidrPass}, EndpointResolver {erPass}, EndpointRefresher {efPass}, KillSwitch {ksPass}, Backend {backPass}, Export {expPass}, DnsPolicy {dnsPass}, NetworkMatcher {netPass}, RuleTester {rtPass}, RuleEngine {rePass}, RuleSimulator {smPass}, TempOverride {toPass}, CommandPipe {cpPass}, Shortcut {scPass}, PrivilegedOps {opPass}, PrivilegedRpc {rpPass}, DnsHoldKeeper {hkPass}, TunnelStore {tsPass}, AutostartRunKey {arPass}, BypassPlan {bpPass}, InstallFiles {ifPass}, HeadlessPlanner {haPass}, ConnectRetry {crPass}, SecureFolders {sfPass}, UpdateChecker {ucPass}, BypassClient {bcPass}, DnsServerList {dlPass}, DnsProbe {dpPass}, ScriptApproval {saPass}, SvgPathReader {svPass}, ConfigService {cfPass}, WireGuardConf {wcPass}, NetworkMonitor {nmPass}, DnsService {dsPass}, ProcessCapture {pcPass}, GroupScope {gsPass}, PublicIpProbe {piPass}).");
             else           CliOutput.Error($"Self-test: {pass} passed, {fail} failed.");
             return fail == 0 ? 0 : 1;
         }

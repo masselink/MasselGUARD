@@ -48,6 +48,8 @@ namespace MasselGUARD.Views
                 _loading = false;
                 // Create a deep copy of the LIVE config - all edits go here until Save is pressed
                 _draft = _main.ConfigSvc.Config.DeepClone();
+                // The group names as they were, so a rename can take its tunnels along on Save (#85).
+                _groupOrigNames = _draft.TunnelGroups.ToDictionary(g => (object)g, g => g.Name, ReferenceEqualityComparer.Instance);
                 // Shared-theme repo URL lives on the Advanced page - seed it once here so it
                 // is populated regardless of which tab opens first.
                 if (SharedThemesRepoBox != null)
@@ -243,6 +245,8 @@ namespace MasselGUARD.Views
             L(SimpleWifiModeToggle, "SimpleWifiMode");
             L(NearbyWifiToggle, "NearbyWifiEnabled");
             L(HeadlessAutomationToggle, "HeadlessAutomation");
+            L(GroupAutomationToggle, "GroupAutomation"); L(GroupAutomationList, "ManualGroups");
+            L(PublicIpToggle, "PublicIpEnabled"); L(PublicIpUrlBox, "PublicIpLookupUrl");
             // (WiFi rules list moved to the main window - no rule buttons to gate here.)
 
             // Tunnels
@@ -1260,7 +1264,85 @@ namespace MasselGUARD.Views
             if (NearbyWifiToggle != null) NearbyWifiToggle.IsChecked = _draft.NearbyWifiEnabled;
             RefreshNearbyStatus();
             if (HeadlessAutomationToggle != null) HeadlessAutomationToggle.IsChecked = _draft.HeadlessAutomation;
+            if (GroupAutomationToggle != null) GroupAutomationToggle.IsChecked = _draft.GroupAutomation;
+            if (PublicIpToggle != null) PublicIpToggle.IsChecked = _draft.PublicIpEnabled;
+            if (PublicIpUrlBox != null) PublicIpUrlBox.Text = _draft.PublicIpLookupUrl ?? "";
+            RefreshGroupAutomationList();
+            RefreshPublicIpStatus();
             ApplySimpleModeEnabling();
+        }
+
+        // ── Automation per tunnel group (#85) ─────────────────────────────────
+
+        private Dictionary<object, string> _groupOrigNames = new(ReferenceEqualityComparer.Instance);
+
+        private void GroupAutomation_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading) return;
+            _draft.GroupAutomation = GroupAutomationToggle?.IsChecked == true;
+            RefreshGroupAutomationList();
+        }
+
+        /// <summary>One "automated" checkbox per group (plus the tunnels without a group); unticked = in ManualGroups.</summary>
+        private void RefreshGroupAutomationList()
+        {
+            if (GroupAutomationList == null) return;
+            GroupAutomationList.Children.Clear();
+            bool locked = _main.ConfigSvc.IsLocked("ManualGroups");
+            var entries = _draft.TunnelGroups.Where(g => !string.IsNullOrWhiteSpace(g.Name)).Select(g => (key: g.Name.Trim(), label: g.Name.Trim())).ToList();
+            entries.Add(("", Lang.T("RuleScopeNoGroup")));
+            foreach (var (key, label) in entries)
+            {
+                bool manual = _draft.ManualGroups.Any(m => string.Equals((m ?? "").Trim(), key, StringComparison.OrdinalIgnoreCase));
+                var cb = new CheckBox
+                {
+                    Content   = label,
+                    IsChecked = !manual,
+                    IsEnabled = _draft.GroupAutomation && !locked,
+                    Margin    = new Thickness(0, 0, 0, 4),
+                    FontSize  = 11,
+                    Foreground = (System.Windows.Media.Brush)FindResource("TextPrimary"),
+                    ToolTip   = Lang.T("SettingsGroupAutoItemTip"),
+                };
+                string k = key;
+                cb.Checked   += (_, _) => _draft.ManualGroups.RemoveAll(m => string.Equals((m ?? "").Trim(), k, StringComparison.OrdinalIgnoreCase));
+                cb.Unchecked += (_, _) => { if (!_draft.ManualGroups.Any(m => string.Equals((m ?? "").Trim(), k, StringComparison.OrdinalIgnoreCase))) _draft.ManualGroups.Add(k); };
+                GroupAutomationList.Children.Add(cb);
+            }
+        }
+
+        // ── Public IP condition (#87) ─────────────────────────────────────────
+
+        private void PublicIp_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading) return;
+            _draft.PublicIpEnabled = PublicIpToggle?.IsChecked == true;
+            RefreshPublicIpStatus();
+        }
+
+        private void PublicIpUrl_Changed(object sender, TextChangedEventArgs e)
+        {
+            if (_loading) return;
+            _draft.PublicIpLookupUrl = PublicIpUrlBox?.Text.Trim() ?? "";
+            RefreshPublicIpStatus();
+        }
+
+        /// <summary>Under the toggle: why the lookup address is refused, else the last lookup problem or the address seen.</summary>
+        private void RefreshPublicIpStatus()
+        {
+            if (PublicIpStatusText == null) return;
+            string? text = null;
+            if (_draft.PublicIpEnabled)
+            {
+                var bad = Services.PublicIpProbe.CheckUrl(_draft.PublicIpLookupUrl);
+                bool sameUrl = string.Equals(_draft.PublicIpLookupUrl?.Trim(), _main.ConfigSvc.Config.PublicIpLookupUrl?.Trim(), StringComparison.Ordinal);
+                text = bad != null ? Lang.T("SettingsPublicIpUrlBad", bad)
+                     : sameUrl && _main._vm.PublicIpProblem is { } p ? Lang.T("SettingsPublicIpProblem", p)
+                     : sameUrl && _main._vm.CurrentPublicIp is { } ip ? Lang.T("SettingsPublicIpSeen", ip)
+                     : null;
+            }
+            PublicIpStatusText.Text = text ?? "";
+            PublicIpStatusText.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
         /// <summary>In Simple Wi-Fi mode only Wi-Fi counts as "the network", so choosing which network is primary
@@ -3064,6 +3146,26 @@ namespace MasselGUARD.Views
             _main.ConfigSvc.Config.SimpleWifiMode      = _draft.SimpleWifiMode;
             _main.ConfigSvc.Config.NearbyWifiEnabled   = _draft.NearbyWifiEnabled;
             _main.ConfigSvc.Config.HeadlessAutomation  = _draft.HeadlessAutomation;
+            _main.ConfigSvc.Config.GroupAutomation     = _draft.GroupAutomation;
+            _main.ConfigSvc.Config.ManualGroups        = _draft.ManualGroups.ToList();
+            bool publicIpChanged = before.PublicIpEnabled != _draft.PublicIpEnabled
+                                || !string.Equals(before.PublicIpLookupUrl?.Trim(), _draft.PublicIpLookupUrl?.Trim(), StringComparison.Ordinal);
+            _main.ConfigSvc.Config.PublicIpEnabled     = _draft.PublicIpEnabled;
+            _main.ConfigSvc.Config.PublicIpLookupUrl   = (_draft.PublicIpLookupUrl ?? "").Trim();
+            if (publicIpChanged) _main._vm.ForgetPublicIp();
+            // A renamed group takes its tunnels, its "not automated" mark and the rules' disconnect scope along (#85).
+            // Two steps through temporary names, so swapping two names cannot merge the groups.
+            var renames = _draft.TunnelGroups
+                .Where(g => _groupOrigNames.TryGetValue(g, out var o) && !string.IsNullOrWhiteSpace(o)
+                            && !string.Equals(o.Trim(), g.Name?.Trim(), StringComparison.Ordinal))
+                .Select(g => (from: _groupOrigNames[g].Trim(), to: g.Name.Trim())).ToList();
+            for (int i = 0; i < renames.Count; i++) Services.GroupScope.RenameGroup(_main.ConfigSvc.Config, renames[i].from, $"\u0001rename{i}");
+            for (int i = 0; i < renames.Count; i++)
+            {
+                int moved = Services.GroupScope.RenameGroup(_main.ConfigSvc.Config, $"\u0001rename{i}", renames[i].to);
+                _main.LogSvc.Info($"Group \"{renames[i].from}\" renamed to \"{renames[i].to}\" ({moved} tunnel(s) moved along).");
+            }
+            foreach (var g in _draft.TunnelGroups) _groupOrigNames[g] = g.Name;
             _main.ConfigSvc.Config.NetworkChangeNotify = _draft.NetworkChangeNotify;
             _main.ConfigSvc.Config.FontOverrideEnabled    = _draft.FontOverrideEnabled;
             _main.ConfigSvc.Config.FontOverrideFamily    = _draft.FontOverrideFamily;
@@ -3082,7 +3184,7 @@ namespace MasselGUARD.Views
 
             // A different primary-network mode can change which network decides the tunnel right now.
             if (before.PrimaryNetworkMode != _draft.PrimaryNetworkMode || before.SimpleWifiMode != _draft.SimpleWifiMode
-                || before.NearbyWifiEnabled != _draft.NearbyWifiEnabled
+                || before.NearbyWifiEnabled != _draft.NearbyWifiEnabled || publicIpChanged
                 || !before.TrustedNetworks.SequenceEqual(_draft.TrustedNetworks))
                 _main._vm.EvaluateNetworkNow();
 

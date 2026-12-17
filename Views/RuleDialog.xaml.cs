@@ -18,6 +18,8 @@ namespace MasselGUARD.Views
         /// schedule / trusted rules. Apply with <see cref="TunnelRule.SetConditions"/>.</summary>
         public List<RuleCondition> ResultConditions { get; private set; } = new();
         public string ResultTunnel { get; private set; } = "";
+        /// <summary>Automation per group (#85): the group a rule without a tunnel stops (null = every automated group).</summary>
+        public string? ResultDisconnectGroup { get; private set; }
         /// <summary>"network" | "schedule" | "trusted" - which trigger type the user chose.</summary>
         public string ResultKind      { get; private set; } = "network";
         /// <summary>For a trusted rule: "untrusted" (activate off-list) or "trusted" (activate on-list).</summary>
@@ -58,11 +60,30 @@ namespace MasselGUARD.Views
                           bool simpleMode = false,
                           IReadOnlyList<RuleCondition>? prefillConditions = null,
                           string? prefillNetworkLabel = null,
-                          Func<IReadOnlyList<string>?>? scanNearby = null)
+                          Func<IReadOnlyList<string>?>? scanNearby = null,
+                          IReadOnlyList<string>? disconnectGroups = null,
+                          string? existingDisconnectGroup = null,
+                          bool publicIpEnabled = false)
         {
             InitializeComponent();
             LocalizeDayButtons();
             _scanNearby     = scanNearby;
+            _publicIpEnabled = publicIpEnabled;
+            _existingDisconnectGroup = existingDisconnectGroup;
+            // Automation per group (#85): offered only while it is on in Settings (disconnectGroups != null).
+            if (disconnectGroups != null)
+            {
+                ScopePanel.Visibility = Visibility.Visible;
+                ScopeBox.Items.Add(new ComboBoxItem { Content = Lang.T("RuleScopeAll"),     Tag = ScopeAllTag });
+                ScopeBox.Items.Add(new ComboBoxItem { Content = Lang.T("RuleScopeNoGroup"), Tag = "" });
+                foreach (var g in disconnectGroups)
+                    ScopeBox.Items.Add(new ComboBoxItem { Content = g, Tag = g });
+                ScopeBox.SelectedIndex = 0;
+                if (existingDisconnectGroup != null)
+                    foreach (ComboBoxItem it in ScopeBox.Items)
+                        if (it.Tag is string tg && tg != ScopeAllTag && string.Equals(tg, existingDisconnectGroup, StringComparison.OrdinalIgnoreCase))
+                        { ScopeBox.SelectedItem = it; break; }
+            }
             _captureNetwork = captureNetwork;
             _listAdapters   = listAdapters;
             _recentNetworks = recentNetworks;
@@ -360,6 +381,10 @@ namespace MasselGUARD.Views
         // ── Network conditions: rows of [is / is not] [SSID / DNS suffix / gateway MAC / subnet] [value] ───
 
         private readonly Func<NetworkSnapshot>? _captureNetwork;
+        /// <summary>"Public IP" (#87) is on in Settings: the condition is offered.</summary>
+        private readonly bool _publicIpEnabled;
+        private readonly string? _existingDisconnectGroup;
+        private const string ScopeAllTag = "\u0001all";
         /// <summary>Non-null while "nearby Wi-Fi" is on in Settings (#86): offers the condition and lists what is in range.</summary>
         private readonly Func<IReadOnlyList<string>?>? _scanNearby;
         private readonly Func<IReadOnlyList<NetworkIdentity>>? _listAdapters;
@@ -393,6 +418,7 @@ namespace MasselGUARD.Views
             NetworkMatchBy.AdapterDesc => "RuleMatchHintAdapterDesc",
             NetworkMatchBy.AdapterMac  => "RuleMatchHintAdapterMac",
             NetworkMatchBy.NearbySsid  => "RuleMatchHintNearby",
+            NetworkMatchBy.PublicIp    => "RuleMatchHintPublicIp",
             _                         => "RuleMatchHintSsid",
         };
 
@@ -406,6 +432,7 @@ namespace MasselGUARD.Views
             NetworkMatchBy.AdapterDesc => "DiagAdapterDesc",
             NetworkMatchBy.AdapterMac  => "DiagAdapterMac",
             NetworkMatchBy.NearbySsid  => "RuleMatchValueNearby",
+            NetworkMatchBy.PublicIp    => "RuleMatchValuePublicIp",
             _                         => "RuleDialogSsidLabel",
         };
 
@@ -437,6 +464,9 @@ namespace MasselGUARD.Views
             // "Nearby Wi-Fi" (#86) only while it is on in Settings, or when the rule already has it (so it can be edited).
             if (_scanNearby != null || startBy == NetworkMatchBy.NearbySsid)
                 choices.Add((NetworkMatchBy.NearbySsid, "DiagNearby"));
+            // "Public IP" (#87) the same way.
+            if (_publicIpEnabled || startBy == NetworkMatchBy.PublicIp)
+                choices.Add((NetworkMatchBy.PublicIp, "DiagPublicIp"));
             foreach (var (by, key) in choices)
                 row.ByBox.Items.Add(new ComboBoxItem { Content = Lang.T(key), Tag = by });
             row.ByBox.SelectedIndex = Math.Max(0, choices.FindIndex(c => c.by == startBy));
@@ -538,7 +568,7 @@ namespace MasselGUARD.Views
             string current = row.ValueBox.Text.Trim();
             bool add = listable && current.Length > 0 && (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
             if (!add) { row.ValueBox.Text = value; return; }
-            var have = row.By == NetworkMatchBy.Subnet ? NetworkMatcher.SplitCidrs(current) : NetworkMatcher.SplitAlternatives(current);
+            var have = row.By is NetworkMatchBy.Subnet or NetworkMatchBy.PublicIp ? NetworkMatcher.SplitCidrs(current) : NetworkMatcher.SplitAlternatives(current);
             if (!have.Contains(value, StringComparer.OrdinalIgnoreCase))
                 row.ValueBox.Text = current.TrimEnd(',', ';', ' ') + ", " + value;
         }
@@ -654,7 +684,7 @@ namespace MasselGUARD.Views
                 Notice(Lang.T("RuleFetchNone"), Lang.T("BtnFetchNetwork"));
                 return;
             }
-            bool listable = deviceType || by == NetworkMatchBy.Subnet;
+            bool listable = deviceType || by is NetworkMatchBy.Subnet or NetworkMatchBy.PublicIp;
             if (items.Count == 1) { ApplyFetched(row, items[0].Value, listable); return; }
 
             if (listable) { entries.Add(FetchEntry.Separator()); entries.Add(FetchEntry.Section(Lang.T("FetchShiftHint"))); }
@@ -701,6 +731,10 @@ namespace MasselGUARD.Views
             bool trusted  = TypeTrustedRadio?.IsChecked  == true;
             ResultKind   = schedule ? "schedule" : trusted ? "trusted" : "network";
             ResultTunnel = TunnelBox.Text.Trim();
+            // #85: the scope only means something for a rule without a tunnel; with the setting off it is kept as it was.
+            ResultDisconnectGroup = ScopePanel.Visibility != Visibility.Visible ? _existingDisconnectGroup
+                                  : ResultTunnel.Length > 0 ? null
+                                  : (ScopeBox.SelectedItem as ComboBoxItem)?.Tag is string sg && sg != ScopeAllTag ? sg : null;
             ResultDnsProfileId = (DnsProfileBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
 
             if (trusted)
@@ -751,6 +785,7 @@ namespace MasselGUARD.Views
                 {
                     NetworkMatchBy.GatewayMac => NetworkMatcher.NormalizeMac(raw),
                     NetworkMatchBy.Subnet     => NetworkMatcher.NormalizeCidrList(raw),
+                    NetworkMatchBy.PublicIp   => NetworkMatcher.NormalizeCidrList(raw),
                     NetworkMatchBy.DnsSuffix  => NetworkMatcher.NormalizeSuffix(raw),
                     NetworkMatchBy.ConnectionType => NetworkMatcher.NormalizeConnectionType(raw),
                     NetworkMatchBy.AdapterMac => NetworkMatcher.NormalizeAlternatives(raw, NetworkMatcher.NormalizeMac),
@@ -760,9 +795,17 @@ namespace MasselGUARD.Views
                 if (canonical == null)
                 {
                     Notice(Lang.T(by is NetworkMatchBy.GatewayMac or NetworkMatchBy.AdapterMac ? "RuleMacInvalid"
-                                : by == NetworkMatchBy.Subnet     ? "RuleSubnetInvalid" : "RuleValueRequired"),
+                                : by == NetworkMatchBy.Subnet     ? "RuleSubnetInvalid"
+                                : by == NetworkMatchBy.PublicIp   ? "RulePublicIpInvalid" : "RuleValueRequired"),
                            Lang.T("RuleDialogValidationTitle"));
                     r.ValueBox.Focus();
+                    return;
+                }
+                // "Public IP is not X" is never used (NetworkMatcher.PublicIpUnsafe, #87): say so instead of saving a dead rule.
+                if (by == NetworkMatchBy.PublicIp && r.Not)
+                {
+                    Notice(Lang.T("RulePublicIpNotRefused"), Lang.T("RuleDialogValidationTitle"));
+                    r.OpBox.Focus();
                     return;
                 }
                 conditions.Add(new RuleCondition { By = by, Value = canonical, Not = r.Not });

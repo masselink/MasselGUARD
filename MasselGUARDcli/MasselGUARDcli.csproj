@@ -64,6 +64,8 @@
     <Compile Include="..\Services\NetworkMonitor.cs" />
     <Compile Include="..\Services\RuleTester.cs" />
     <Compile Include="..\Services\RuleEngine.cs" />
+    <Compile Include="..\Services\GroupScope.cs" />
+    <Compile Include="..\Services\PublicIpProbe.cs" />
     <Compile Include="..\Services\RuleSimulator.cs" />
     <Compile Include="..\Services\WiFiService.cs" />
     <Compile Include="..\Services\ConfigService.cs" />

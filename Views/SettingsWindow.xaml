@@ -941,6 +941,84 @@
                                 </StackPanel>
                             </Border>
 
+                            <!-- Automation per tunnel group (#85): optional, off by default -->
+                            <Border Style="{StaticResource SettingsCard}" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="{Binding [SettingsGroupAutoLabel], Source={x:Static local:Lang.Instance}}"
+                                                       FontFamily="{DynamicResource Theme.FontFamily}" FontSize="11"
+                                                       FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                            <TextBlock Text="{Binding [SettingsGroupAutoDesc], Source={x:Static local:Lang.Instance}}"
+                                                       FontFamily="{DynamicResource Theme.FontFamily}" FontSize="9"
+                                                       Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                        <ToggleButton Grid.Column="1" x:Name="GroupAutomationToggle"
+                                                      Width="44" Height="22" Margin="16,0,0,0" VerticalAlignment="Top"
+                                                      Style="{StaticResource ToggleSwitch}"
+                                                      Checked="GroupAutomation_Changed" Unchecked="GroupAutomation_Changed"/>
+                                    </Grid>
+                                    <StackPanel x:Name="GroupAutomationPanel" Margin="0,10,0,0">
+                                        <TextBlock Text="{Binding [SettingsGroupAutoListLabel], Source={x:Static local:Lang.Instance}}"
+                                                   FontFamily="{DynamicResource Theme.FontFamily}" FontSize="10"
+                                                   Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                        <StackPanel x:Name="GroupAutomationList"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Public IP condition (#87): optional, off by default, sends a request to the user's own lookup address -->
+                            <Border Style="{StaticResource SettingsCard}" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="{Binding [SettingsPublicIpLabel], Source={x:Static local:Lang.Instance}}"
+                                                       FontFamily="{DynamicResource Theme.FontFamily}" FontSize="11"
+                                                       FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                            <TextBlock Text="{Binding [SettingsPublicIpDesc], Source={x:Static local:Lang.Instance}}"
+                                                       FontFamily="{DynamicResource Theme.FontFamily}" FontSize="9"
+                                                       Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                        <ToggleButton Grid.Column="1" x:Name="PublicIpToggle"
+                                                      Width="44" Height="22" Margin="16,0,0,0" VerticalAlignment="Top"
+                                                      Style="{StaticResource ToggleSwitch}"
+                                                      Checked="PublicIp_Changed" Unchecked="PublicIp_Changed"/>
+                                    </Grid>
+                                    <TextBlock Text="{Binding [SettingsPublicIpUrlLabel], Source={x:Static local:Lang.Instance}}"
+                                               FontFamily="{DynamicResource Theme.FontFamily}" FontSize="10"
+                                               Foreground="{DynamicResource TextMuted}" Margin="0,10,0,4"/>
+                                    <TextBox x:Name="PublicIpUrlBox"
+                                             FontFamily="{DynamicResource Theme.FontFamily}" FontSize="10"
+                                             Padding="6,4" VerticalContentAlignment="Center"
+                                             TextChanged="PublicIpUrl_Changed"/>
+                                    <Border Background="{DynamicResource WarningBg}" BorderBrush="{DynamicResource WarningColor}"
+                                            BorderThickness="1" CornerRadius="3" Padding="10,7" Margin="0,10,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding [SettingsPublicIpWarnSend], Source={x:Static local:Lang.Instance}}"
+                                                       FontFamily="{DynamicResource Theme.FontFamily}" FontSize="9"
+                                                       Foreground="{DynamicResource WarningColor}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding [SettingsPublicIpWarnTunnel], Source={x:Static local:Lang.Instance}}"
+                                                       FontFamily="{DynamicResource Theme.FontFamily}" FontSize="9"
+                                                       Foreground="{DynamicResource WarningColor}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                            <TextBlock Text="{Binding [SettingsPublicIpWarnTrust], Source={x:Static local:Lang.Instance}}"
+                                                       FontFamily="{DynamicResource Theme.FontFamily}" FontSize="9"
+                                                       Foreground="{DynamicResource WarningColor}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock x:Name="PublicIpStatusText" Visibility="Collapsed"
+                                               FontFamily="{DynamicResource Theme.FontFamily}" FontSize="9" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource WarningColor}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Border>
+
                             <!-- Keep automation running in the service while no window is open -->
                             <Border Style="{StaticResource SettingsCard}" Margin="0,0,0,16">
                                 <Grid>
@@ -1065,6 +1143,10 @@
                                                Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"
                                                Margin="0,4,0,0"/>
                                     <TextBlock Text="{Binding [SettingsTrustedNearbyHint], Source={x:Static local:Lang.Instance}}"
+                                               FontFamily="{DynamicResource Theme.FontFamily}" FontSize="9"
+                                               Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"
+                                               Margin="0,4,0,0"/>
+                                    <TextBlock Text="{Binding [SettingsTrustedPublicIpHint], Source={x:Static local:Lang.Instance}}"
                                                FontFamily="{DynamicResource Theme.FontFamily}" FontSize="9"
                                                Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"
                                                Margin="0,4,0,0"/>

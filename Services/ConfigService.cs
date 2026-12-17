@@ -129,11 +129,14 @@ namespace MasselGUARD.Services
             c.DnsProfiles           ??= new();
             c.ColumnLayouts         ??= new();
             c.ThemeUpdatesAvailable ??= new();
+            c.ManualGroups          ??= new();
             c.Rules.RemoveAll(r => r == null);
             c.Tunnels.RemoveAll(t => t == null);
             c.TunnelGroups.RemoveAll(g => g == null);
             c.DnsProfiles.RemoveAll(p => p == null);
             c.TrustedNetworks.RemoveAll(n => n == null);
+            c.ManualGroups.RemoveAll(g => g == null);
+            c.PublicIpLookupUrl   ??= "";
         }
 
         /// <summary>Copies an unreadable config file next to itself as

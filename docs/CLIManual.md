@@ -408,7 +408,9 @@ Shows the connected networks (Wi-Fi, wired and mobile broadband) with what ident
 
 The header lines show the primary-network mode, whether Simple Wi-Fi mode is on, and the **Nearby Wi-Fi** state: `off`, `on, not used by any rule or trusted entry`, the names in range among the ones your rules ask about, or `UNKNOWN - <reason>` when the list of nearby networks cannot be read (Location off, Wi-Fi radio off). While it is unknown, conditions that use it change nothing, and the tunnel decision says so. Windows' own VPN (PPP) connections and MasselGUARD's own tunnels are not listed.
 
-With `--json` the output has `primary_mode`, `nearby_wifi` (`enabled`, `in_use`, `nearby`, `problem`), `networks` (one object per adapter, `kind` = `wifi`, `wired` or `mobile`), `tunnel_decision`, `dns_decisions` and `rules`.
+The **Public IP** line shows `off`, `on, not used by any rule or trusted entry`, the address and the lookup address it came from, or `UNKNOWN - <reason>`. The CLI asks the lookup address you entered in Settings once per run, and only when the setting is on, a rule or trusted entry uses it and no tunnel is up; otherwise conditions that use it do not match.
+
+With `--json` the output has `primary_mode`, `nearby_wifi` (`enabled`, `in_use`, `nearby`, `problem`), `public_ip` (`enabled`, `in_use`, `address`, `problem`), `networks` (one object per adapter, `kind` = `wifi`, `wired` or `mobile`), `tunnel_decision`, `dns_decisions` and `rules`.
 
 ---
 

@@ -23,9 +23,13 @@ namespace MasselGUARD.Models
         /// surroundings, not about one adapter. Needs <c>AppConfig.NearbyWifiEnabled</c>; while the scan cannot run
         /// the condition is unknown (see <see cref="NetworkIdentity.NearbySsids"/>).</summary>
         public const string NearbySsid  = "nearby";
+        /// <summary>The address the internet sees (issue #87): one or more IPs / CIDR ranges, any of them fits. Needs
+        /// <c>AppConfig.PublicIpEnabled</c> and a lookup address; unknown while it could not be asked (see
+        /// <see cref="NetworkIdentity.PublicIp"/>). Only on the primary network.</summary>
+        public const string PublicIp    = "publicip";
 
         public static bool IsKnown(string? v) =>
-            v is Ssid or DnsSuffix or GatewayMac or Subnet or ConnectionType or AdapterName or AdapterDesc or AdapterMac or NearbySsid;
+            v is Ssid or DnsSuffix or GatewayMac or Subnet or ConnectionType or AdapterName or AdapterDesc or AdapterMac or NearbySsid or PublicIp;
     }
 
     /// <summary>String values for <c>AppConfig.PrimaryNetworkMode</c>.</summary>
@@ -75,6 +79,12 @@ namespace MasselGUARD.Models
         /// scan because Location is off): a "nearby" condition is then neither true nor false.</summary>
         public IReadOnlyList<string>? NearbySsids { get; init; }
 
+        /// <summary>The public address the internet sees on this network (issue #87), normalised. Set on the PRIMARY
+        /// network only, from a lookup made while no tunnel was up. NULL = UNKNOWN (the feature is off, nothing uses it,
+        /// the lookup failed, or a tunnel was already up when the network appeared): a "public IP" condition is then
+        /// neither true nor false.</summary>
+        public string? PublicIp { get; init; }
+
         public bool IsWifi  => Kind == KindWifi;
         public bool IsWired => Kind == KindWired;
         public bool IsMobile => Kind == KindMobile;
@@ -94,7 +104,7 @@ namespace MasselGUARD.Models
         public string Fingerprint() => string.Join("|",
             AdapterId, Kind, Ssid ?? "", IsOpen ? "1" : "0", DnsSuffix ?? "", GatewayMac ?? "",
             Gateway ?? "", string.Join(",", Subnets), IsPrimary ? "P" : "-", AdapterDescription ?? "", AdapterMac ?? "",
-            NearbySsids == null ? "?" : string.Join(",", NearbySsids));
+            NearbySsids == null ? "?" : string.Join(",", NearbySsids), PublicIp ?? "?");
     }
 
     /// <summary>The connected physical adapters at one moment, with the primary one flagged.</summary>

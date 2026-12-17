@@ -57,7 +57,19 @@ You can now choose whether a tunnel reaches its server over **IPv4 or IPv6**, ha
 - **A Wi-Fi name can be faked:** anyone can name a hotspot after your network. So a nearby condition is only used in rules that connect a tunnel or set DNS, and only as "is nearby". A rule that disconnects or uses "is not nearby" is not used (shown dimmed), and `nearby:` entries in the trusted list are ignored: a fake hotspot can never switch the untrusted-network protection off.
 - Shown in Test rule, the Advanced test (with a field for the networks in range) and `MasselGUARDcli network status`. Not used by headless automation (the service cannot read the list) or while no network is connected.
 
+### Automation per tunnel group (issue #85)
+- **New setting, off by default** (Settings > Automation): each tunnel group is its own scope. A rule, the default action or open-network protection that connects a tunnel stops only the other tunnels of that group, so tunnels of different groups can run at the same time.
+- A rule without a tunnel stops the group you choose in the rule (all automated groups by default).
+- Untick a group in Settings and automation never connects or stops its tunnels.
+- Renaming a group takes its tunnels and rules along.
+
+### Public IP address in rules (issue #87)
+- **New setting, off by default** (Settings > Automation): a rule condition **Public IP address** and `publicip:` entries in the trusted list, for example to recognise the office by the fixed address of its line.
+- MasselGUARD only asks the https address you enter, once per network and only while no tunnel is up. When it cannot ask, the condition is unknown and the rule does not match.
+- "Public IP is not" cannot be used: anyone on the local network could block the lookup and switch the protection off that way.
+
 ### Command line
+- `network status` shows the public IP when a rule uses it.
 - `disconnect` and `disconnect-all` report an error (exit code 1) when a tunnel cannot be stopped.
 - `connect` with config overrides now keeps the tunnel's split tunneling.
 

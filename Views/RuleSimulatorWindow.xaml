@@ -51,6 +51,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding [TestAdvKind], Source={x:Static local:Lang.Instance}}"
@@ -114,6 +115,13 @@
                                   Foreground="{DynamicResource TextPrimary}"
                                   Content="{Binding [TestAdvNearbyUnknown], Source={x:Static local:Lang.Instance}}"/>
                     </Grid>
+
+                    <!-- Public IP (#87): only shown while the setting is on; empty = unknown -->
+                    <TextBlock Grid.Row="9" Grid.Column="0" x:Name="PublicIpLabel" Text="{Binding [DiagPublicIp], Source={x:Static local:Lang.Instance}}"
+                               FontFamily="{DynamicResource Theme.FontFamily}" FontSize="10"
+                               Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,0,6"/>
+                    <TextBox Grid.Row="9" Grid.Column="1" x:Name="PublicIpBox" Margin="0,0,0,6"
+                             ToolTip="{Binding [TestAdvPublicIpTip], Source={x:Static local:Lang.Instance}}"/>
                 </Grid>
 
                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
