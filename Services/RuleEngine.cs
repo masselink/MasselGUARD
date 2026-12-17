@@ -41,7 +41,8 @@ namespace MasselGUARD.Services
         ///   2. Open-network protection (open/passwordless Wi-Fi + OpenWifiTunnel set).
         ///   3. Network rules - enabled "network" (or legacy "wifi") rules whose match (SSID, DNS suffix,
         ///      gateway MAC, subnet) fits the network. Several may fit: the FIRST one in the rules table
-        ///      (top-down, arranged by drag and drop) wins.
+        ///      (top-down, arranged by drag and drop) wins. DNS-only rules (no tunnel, a DNS profile)
+        ///      take no part in the tunnel decision and never disconnect (issue #76).
         ///   4. Trusted-network rules - enabled "trusted" rules, each firing only on its
         ///      side of the trusted list (TrustedWhen "trusted" = on the list, "untrusted"
         ///      = not on it); first match activates its tunnel / disconnects. Non-matching
@@ -68,11 +69,13 @@ namespace MasselGUARD.Services
             string net = NetworkMatcher.NetName(primary);
 
             // 2. Network rules. ("schedule" is handled by EvaluateSchedules; "trusted" is the broad
-            //    policy in step 3 below.) The Tunnel field alone decides the tunnel action: an empty
-            //    Tunnel disconnects, even when the rule also carries a DNS profile (DNS applies in
-            //    parallel via DnsPolicy).
+            //    policy in step 3 below.) A DNS-only rule (empty Tunnel + a DNS profile,
+            //    DnsPolicy.IsDnsOnly) has no tunnel action: it is skipped here, so it never
+            //    disconnects a tunnel and the next matching rule, the trusted rules or the default
+            //    action decide the tunnel (its DNS applies in parallel via DnsPolicy). An empty
+            //    Tunnel WITHOUT a DNS profile is an explicit "disconnect" rule.
             var matches = NetworkMatcher.MatchingRules(cfg.Rules, primary,    // table order: first hit wins
-                r => NetworkMatcher.IsRuleUsed(cfg, r));
+                r => !DnsPolicy.IsDnsOnly(r) && NetworkMatcher.IsRuleUsed(cfg, r));
 
             if (matches.Count > 0)
             {
@@ -104,11 +107,12 @@ namespace MasselGUARD.Services
             //    rule and finally the Default. This lets one rule bring a tunnel up on
             //    known networks (TrustedWhen="trusted", e.g. a split tunnel) and another
             //    protect on public ones (TrustedWhen="untrusted", a full tunnel).
-            //    Explicit network rules above still win. An empty Tunnel = disconnect.
+            //    Explicit network rules above still win. An empty Tunnel = disconnect, except
+            //    for a DNS-only rule, which has no tunnel action and is skipped.
             bool? isTrusted = null;
             foreach (var r in cfg.Rules)
             {
-                if (!r.Enabled || r.Kind != "trusted") continue;
+                if (!r.Enabled || r.Kind != "trusted" || DnsPolicy.IsDnsOnly(r)) continue;
                 isTrusted ??= NetworkMatcher.IsTrusted(cfg.TrustedNetworks, primary);
 
                 bool sideMatches = r.TrustedWhenOnList ? isTrusted.Value : !isTrusted.Value;
@@ -174,7 +178,8 @@ namespace MasselGUARD.Services
 
             foreach (var r in cfg.Rules)
             {
-                if (!r.Enabled || r.Kind != "schedule") continue;
+                // A DNS-only schedule rule has no tunnel action (its DNS is handled by DnsPolicy).
+                if (!r.Enabled || r.Kind != "schedule" || DnsPolicy.IsDnsOnly(r)) continue;
                 if (!IsWithinSchedule(r, now)) continue;
 
                 return string.IsNullOrEmpty(r.Tunnel)
@@ -245,11 +250,45 @@ namespace MasselGUARD.Services
             var eth = Id("wired", "eth", suffix: "corp.example.com", mac: Mac, subnets: new[] { "10.20.4.0/24" });
             var rOffice = engine.EvaluateNetwork(office, eth);
             Check("office-first-row-wins", rOffice.Action == ActionKind.Activate && rOffice.TunnelName == "Split-Corp");
-            Check("office-details-winner", rOffice.Details is { Count: 2 } && rOffice.Details[0].Contains("first match in the rules table (position 1)"));
-            Check("office-details-loser", rOffice.Details![1].Contains("also matched") && rOffice.Details[1].Contains("position 2"));
+            // The suffix row is DNS-only, so it is not a tunnel candidate and not listed as "also matched".
+            Check("office-details-winner", rOffice.Details is { Count: 1 } && rOffice.Details[0].Contains("first match in the rules table (position 1)"));
             Check("office-counts-winner-only", rSub.ExecutionCount == 1 && rSuffix.ExecutionCount == 0);
             office.Rules.Reverse();        // the user drags the suffix row to the top
-            Check("office-reordered-suffix-wins", engine.EvaluateNetwork(office, eth).Action == ActionKind.Disconnect);
+            // The suffix row is DNS-only (no tunnel, a DNS profile): it has no tunnel action, so it never
+            // disconnects and the next matching row still decides the tunnel (issue #76).
+            var rReordered = engine.EvaluateNetwork(office, eth);
+            Check("office-reordered-dns-only-skipped", rReordered.Action == ActionKind.Activate && rReordered.TunnelName == "Split-Corp");
+            Check("office-reordered-dns-only-not-counted", rSuffix.ExecutionCount == 0);
+            Check("office-reordered-dns-only-not-in-details", rReordered.Details is { Count: 1 });
+
+            // 2a. DNS-only rules (issue #76): skipped on the tunnel axis, never a disconnect.
+            var dOnly = Cfg(); dOnly.DefaultAction = "activate"; dOnly.DefaultTunnel = "Def";
+            dOnly.Rules.Add(new TunnelRule { Kind = "network", Ssid = "Home", Tunnel = "", DnsProfileId = "corp" });
+            var home = Id("wifi", "wlan", ssid: "Home");
+            Eq("dns-only-falls-to-default", engine.EvaluateNetwork(dOnly, home).TunnelName, "Def");
+            dOnly.DefaultAction = "none";
+            Check("dns-only-alone-no-action", engine.EvaluateNetwork(dOnly, home).Action == ActionKind.None);
+            dOnly.TrustedNetworks.Add("Home");
+            dOnly.Rules.Add(new TunnelRule { Kind = "trusted", TrustedWhen = "trusted", Tunnel = "Split" });
+            Eq("dns-only-falls-to-trusted", engine.EvaluateNetwork(dOnly, home).TunnelName, "Split");
+            Check("dns-only-dns-still-applies", DnsPolicy.Evaluate(dOnly, home, now) is { Action: DnsPolicy.DnsActionKind.Apply, ProfileId: "corp" });
+            var explicitDisc = Cfg();
+            explicitDisc.Rules.Add(new TunnelRule { Kind = "network", Ssid = "Home", Tunnel = "", DnsProfileId = "" });
+            Check("empty-tunnel-no-dns-disconnects", engine.EvaluateNetwork(explicitDisc, home).Action == ActionKind.Disconnect);
+            var autoDns = Cfg();                                          // "automatic DNS" is still a DNS profile
+            autoDns.Rules.Add(new TunnelRule { Kind = "network", Ssid = "Home", Tunnel = "", DnsProfileId = DnsProfile.AutomaticId });
+            Check("dns-only-automatic-no-action", engine.EvaluateNetwork(autoDns, home).Action == ActionKind.None);
+            var trOnly = Cfg(); trOnly.DefaultAction = "activate"; trOnly.DefaultTunnel = "Def";
+            trOnly.Rules.Add(new TunnelRule { Kind = "trusted", TrustedWhen = "untrusted", Tunnel = "", DnsProfileId = "quad9" });
+            Eq("dns-only-trusted-skipped", engine.EvaluateNetwork(trOnly, Id("wifi", "wlan", ssid: "Cafe")).TunnelName, "Def");
+            var trDisc = Cfg();
+            trDisc.Rules.Add(new TunnelRule { Kind = "trusted", TrustedWhen = "untrusted", Tunnel = "" });
+            Check("trusted-empty-tunnel-disconnects", engine.EvaluateNetwork(trDisc, Id("wifi", "wlan", ssid: "Cafe")).Action == ActionKind.Disconnect);
+            var sch = Cfg();
+            sch.Rules.Add(new TunnelRule { Kind = "schedule", Tunnel = "", DnsProfileId = "corp" });   // default Mon-Fri 09:00-17:00, now = Monday 12:00
+            Check("dns-only-schedule-skipped", engine.EvaluateSchedules(sch, now).Action == ActionKind.None);
+            sch.Rules.Add(new TunnelRule { Kind = "schedule", Tunnel = "Work" });
+            Eq("dns-only-schedule-next-wins", engine.EvaluateSchedules(sch, now).TunnelName, "Work");
 
             // 2b. Simple Wi-Fi mode: only plain "SSID is X" rules are used; advanced ones stay but never fire.
             var sw = Cfg(); sw.SimpleWifiMode = true;
@@ -310,7 +349,9 @@ namespace MasselGUARD.Services
             var tie = Cfg();
             tie.Rules.Add(new TunnelRule { Kind = "network", MatchBy = "subnet", MatchValue = "10.0.0.0/8",  Tunnel = "Wide" });
             tie.Rules.Add(new TunnelRule { Kind = "network", MatchBy = "subnet", MatchValue = "10.20.4.0/24", Tunnel = "Narrow" });
-            Eq("tie-table-order-wide-first", engine.EvaluateNetwork(tie, eth).TunnelName, "Wide");
+            var rTie = engine.EvaluateNetwork(tie, eth);
+            Eq("tie-table-order-wide-first", rTie.TunnelName, "Wide");
+            Check("tie-details-loser", rTie.Details is { Count: 2 } && rTie.Details[1].Contains("also matched") && rTie.Details[1].Contains("position 2"));
             tie.Rules.Reverse();
             Eq("tie-table-order-narrow-first", engine.EvaluateNetwork(tie, eth).TunnelName, "Narrow");
             var tie2 = Cfg();

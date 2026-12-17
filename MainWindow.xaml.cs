@@ -4238,11 +4238,12 @@ namespace MasselGUARD
                 NotUsed        = !NetworkMatcher.IsRuleUsed(main.ConfigSvc.Config, r);
                 Ssid           = r.SsidDisplay + (NotUsed ? "   ⊘ " + Lang.T("RuleNotUsedSimple") : "");
                 TunnelName     = string.IsNullOrEmpty(r.Tunnel) ? "" : r.Tunnel;
-                // The tunnel action depends only on the Tunnel field - an empty tunnel disconnects,
-                // whether or not the rule also sets a DNS profile (DNS is a separate column/axis).
-                ActionLabel    = !string.IsNullOrEmpty(r.Tunnel)
-                    ? Lang.T("RuleActionConnect")
-                    : Lang.T("RuleActionDisconnect");
+                // Tunnel action: a tunnel connects; an empty tunnel disconnects, except for a DNS-only
+                // rule (empty tunnel + a DNS profile), which has no tunnel action (issue #76) and only
+                // shows its profile in the DNS column.
+                ActionLabel    = !string.IsNullOrEmpty(r.Tunnel)      ? Lang.T("RuleActionConnect")
+                               : DnsPolicy.IsDnsOnly(r)              ? "-"
+                               :                                       Lang.T("RuleActionDisconnect");
                 IsHighlighted  = filter != null && r.Tunnel == filter;
                 ExecutionCount = r.ExecutionCount;
                 // Resolve the DNS profile name (if the rule sets one) for the combined column.

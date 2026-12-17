@@ -43,6 +43,10 @@ You can now choose whether a tunnel reaches its server over **IPv4 or IPv6**, ha
 - **DNS restore on a missing adapter** - when an unplugged dock or USB adapter cannot be restored, MasselGUARD now keeps its saved settings and restores them when the adapter comes back (or at the next start) instead of forgetting them. A DNS change that fails is logged as a warning, not as "applied", and a stuck `netsh` really stops after 5 seconds. ([#77](https://github.com/masselink/MasselGUARD/issues/77))
 - **Split tunneling with several peers** - every `[Peer]` now gets the split, each from its own AllowedIPs. Before, only the first peer did, so excluded traffic could still go through the others. ([#83](https://github.com/masselink/MasselGUARD/issues/83))
 
+### Automation
+- **A DNS-only rule keeps the tunnel up** ([#76](https://github.com/masselink/MasselGUARD/issues/76)). A rule with a DNS profile and no tunnel now only changes DNS, as the rule dialog says. Before, it also disconnected the active tunnel and stopped the rules below it, the trusted-network rules and the default action from deciding the tunnel. The next matching rule now decides. A rule with neither a tunnel nor a DNS profile still disconnects.
+- The rules table shows **-** in the Action column for such a rule, and the Advanced test says it is skipped for the tunnel.
+
 ### Command line
 - `disconnect` and `disconnect-all` report an error (exit code 1) when a tunnel cannot be stopped.
 - `connect` with config overrides now keeps the tunnel's split tunneling.

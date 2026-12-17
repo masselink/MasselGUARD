@@ -75,6 +75,7 @@ namespace MasselGUARD.Services
                         string head = $"#{i + 1} \"{r.RuleName}\"";
                         if (!r.Enabled) { S($"{head}: disabled, skipped.", SimLevel.Muted, 1); continue; }
                         if (!NetworkMatcher.IsRuleUsed(cfg, r)) { S($"{head}: not used in Simple Wi-Fi mode (more than a plain SSID condition), skipped.", SimLevel.Muted, 1); continue; }
+                        if (DnsPolicy.IsDnsOnly(r)) { S($"{head}: DNS-only rule (no tunnel), takes no part in the tunnel decision: skipped.", SimLevel.Muted, 1); continue; }
                         var conds = r.EffectiveConditions;
                         if (conds.Count == 0) { S($"{head}: has no conditions, never matches.", SimLevel.Muted, 1); continue; }
 
@@ -110,6 +111,7 @@ namespace MasselGUARD.Services
                             {
                                 string head = $"#{i + 1} \"{r.RuleName}\"";
                                 if (!r.Enabled) { S($"{head}: disabled, skipped.", SimLevel.Muted, 1); continue; }
+                                if (DnsPolicy.IsDnsOnly(r)) { S($"{head}: DNS-only rule (no tunnel), takes no part in the tunnel decision: skipped.", SimLevel.Muted, 1); continue; }
                                 bool side = r.TrustedWhenOnList ? trusted : !trusted;
                                 string need = r.TrustedWhenOnList ? "on the list" : "not on the list";
                                 if (!decided && side) { S($"{head}: fires for networks {need}: this rule decides.", SimLevel.Good, 1); decided = true; winner = r; }
@@ -226,6 +228,16 @@ namespace MasselGUARD.Services
             Check("sim-trusted-decides", rt.Winner != null && rt.Tunnel.TunnelName == "Full" && rt.Steps.Any(s => s.Text.Contains("this rule decides")));
             var rd = Run(tc, Describe(false, "Home", false, null, null, null), now);
             Check("sim-default-action", rd.Winner == null && rd.Tunnel.Action == RuleEngine.ActionKind.Disconnect && rd.Steps.Any(s => s.Text.Contains("default action is DISCONNECT")));
+
+            // DNS-only rule (issue #76): skipped for the tunnel, the trusted rule below still decides.
+            var dc = new AppConfig { EnableTunnels = true, EnableDns = true, DnsAutomationEnabled = true,
+                                     DnsProfiles = { new DnsProfile { Id = "q9", Name = "Quad9", V4Primary = "9.9.9.9" } } };
+            var rDnsOnly = new TunnelRule { Kind = "network", Ssid = "Cafe", Tunnel = "", DnsProfileId = "q9", Name = "Cafe DNS" };
+            dc.Rules.Add(rDnsOnly);
+            dc.Rules.Add(new TunnelRule { Kind = "trusted", TrustedWhen = "untrusted", Tunnel = "Full", Name = "Protect" });
+            var rdo = Run(dc, Describe(false, "Cafe", false, null, null, null), now);
+            Check("sim-dns-only-skipped", rdo.Winner?.Name == "Protect" && rdo.Tunnel.TunnelName == "Full"
+                  && rdo.Dns.ProfileId == "q9" && rdo.Steps.Any(s => s.Text.Contains("DNS-only rule")));
 
             // Simple Wi-Fi mode: wired networks are ignored, only plain SSID rules are used
             var simple = cfg.DeepClone(); simple.SimpleWifiMode = true;

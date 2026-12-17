@@ -223,7 +223,12 @@ namespace MasselGUARD.Models
         public string DnsProfileId
         {
             get => _dnsProfileId;
-            set => SetField(ref _dnsProfileId, value);
+            set
+            {
+                SetField(ref _dnsProfileId, value);
+                // DNS-only vs disconnect depends on it (issue #76).
+                OnPropertyChanged(nameof(TunnelDisplay)); OnPropertyChanged(nameof(RuleName)); OnPropertyChanged(nameof(ActionLabel));
+            }
         }
 
         /// <summary>"wifi" | "ethernet" | "vpn" | "any"</summary>
@@ -263,7 +268,16 @@ namespace MasselGUARD.Models
 
         [JsonIgnore]
         public string TunnelDisplay =>
-            string.IsNullOrEmpty(_tunnel) ? "\u2014 disconnect" : _tunnel;
+            !string.IsNullOrEmpty(_tunnel)          ? _tunnel
+          : string.IsNullOrEmpty(_dnsProfileId)     ? "\u2014 disconnect"
+          :                                           "(DNS only)";
+
+        /// <summary>Target part of the auto-generated name: the tunnel, "DNS only" for a DNS-only rule
+        /// (no tunnel action, issue #76), else "disconnect".</summary>
+        private string TargetName =>
+            !string.IsNullOrEmpty(_tunnel)      ? _tunnel
+          : string.IsNullOrEmpty(_dnsProfileId) ? "disconnect"
+          :                                       "DNS only";
 
         /// <summary>Auto-generated display name: user Name if set, else "SSID \u2192 tunnel/disconnect".</summary>
         [JsonIgnore]
@@ -273,17 +287,16 @@ namespace MasselGUARD.Models
             {
                 if (!string.IsNullOrEmpty(_name)) return _name;
                 if (_kind == "schedule")
-                    return $"{ScheduleSummary} \u2192 {(string.IsNullOrEmpty(_tunnel) ? "disconnect" : _tunnel)}";
+                    return $"{ScheduleSummary} \u2192 {TargetName}";
                 if (_kind == "trusted")
                 {
                     var side = TrustedWhenOnList ? "Trusted network" : "Untrusted network";
-                    return $"{side} \u2192 {(string.IsNullOrEmpty(_tunnel) ? "disconnect" : _tunnel)}";
+                    return $"{side} \u2192 {TargetName}";
                 }
                 // Name from the condition values: "Home", or "Home + 10.20.0.0/16" with several conditions.
                 var shown  = string.Join(" + ", EffectiveConditions.Select(c => (c.Not ? "NOT " : "") + c.Value));
                 var ssid   = string.IsNullOrEmpty(shown)   ? "\u2014"          : shown;
-                var target = string.IsNullOrEmpty(_tunnel) ? "disconnect" : _tunnel;
-                return $"{ssid} \u2192 {target}";
+                return $"{ssid} \u2192 {TargetName}";
             }
         }
 
@@ -308,9 +321,13 @@ namespace MasselGUARD.Models
             }
         }
 
-        /// <summary>"Connect" when a tunnel is set; "Disconnect" when the rule disconnects all.</summary>
+        /// <summary>"Connect" when a tunnel is set; "Disconnect" when the rule disconnects all;
+        /// "" for a DNS-only rule (no tunnel action).</summary>
         [JsonIgnore]
-        public string ActionLabel => string.IsNullOrEmpty(_tunnel) ? "Disconnect" : "Connect";
+        public string ActionLabel =>
+            !string.IsNullOrEmpty(_tunnel)      ? "Connect"
+          : string.IsNullOrEmpty(_dnsProfileId) ? "Disconnect"
+          :                                       "";
 
         /// <summary>Number of times this rule has been triggered. Persisted in config.</summary>
         public int ExecutionCount { get; set; } = 0;

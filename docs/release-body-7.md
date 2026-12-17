@@ -42,6 +42,9 @@ When a tunnel with a host name endpoint stops answering, for example after movin
 - **DNS on an unplugged adapter is restored when it comes back** instead of being forgotten; failed DNS changes are logged as warnings (#77).
 - **Split tunneling applies to every peer** of a multi-peer config, not only the first (#83).
 
+**Automation**
+- **Fixed: a DNS-only rule disconnected the tunnel.** A rule with a DNS profile and no tunnel now only changes DNS; the next matching rule, the trusted-network rules or the default action decide the tunnel.
+
 ## Upgrading
 - **Using pre/post scripts without the background service?** Open each tunnel that has scripts and save it once, or its scripts are skipped. A script that finds its own folder through `%~dp0` should use `%MASSELGUARD_SCRIPT_DIR%`.
 - Download the zip for your PC (`x64` or `arm64`), or update from inside the app.
