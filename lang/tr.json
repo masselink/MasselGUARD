@@ -1362,5 +1362,20 @@
   "DnsSpeedAgain": "Yeniden test et",
   "DnsEditTestTip": "Bu profili yukarıda yazıldığı gibi ölçer (hiçbir şey kaydedilmez) ve yanıt süresini gösterir.",
   "LogLevelDebug": "Hata ayıklama",
-  "LogLevelHint": "Normal: eylemler ve sorunlar. Genişletilmiş: ayrıca tünellerde, ağlarda ve otomasyonda olanlar. Hata ayıklama: ayrıca teknik ayrıntılar (sistem, hesap, simgeler, sorgular)."
+  "LogLevelHint": "Normal: eylemler ve sorunlar. Genişletilmiş: ayrıca tünellerde, ağlarda ve otomasyonda olanlar. Hata ayıklama: ayrıca teknik ayrıntılar (sistem, hesap, simgeler, sorgular).",
+  "DiagNearby": "Yakındaki Wi-Fi",
+  "RuleMatchHintNearby": "Bağlı olsun ya da olmasın menzildeki bir Wi-Fi ağı, örneğin masanızda kabloyla çalışırken ofis Wi-Fi'si. Yaklaşık dakikada bir kontrol edilir. Yakındaki ağların listesi okunamazsa koşul bilinmez ve kural hiçbir şeyi değiştirmez.",
+  "RuleMatchValueNearby": "Menzildeki Wi-Fi adı (SSID)",
+  "RuleFetchNearbyUnknown": "Yakındaki Wi-Fi ağlarının listesi şu anda okunamıyor. Windows'ta Konum açık mı (Ayarlar > Gizlilik ve güvenlik > Konum) ve Wi-Fi açık mı?",
+  "RuleNotUsedNearby": "yakındaki Wi-Fi ayarlarda kapalı",
+  "SettingsNearbyLabel": "Kurallarda yakındaki Wi-Fi ağları",
+  "SettingsNearbyDesc": "Bir kuralın, kabloyla ya da başka bir ağa bağlıyken bile bir Wi-Fi ağının menzilde olup olmadığını kontrol etmesini sağlar (\"Yakındaki Wi-Fi\" kural koşulu ve güvenilir ağlar listesindeki nearby: girdileri). Menzildeki ağların listesi, yalnızca bir kural veya girdi kullandığı sürece yaklaşık dakikada bir okunur.",
+  "SettingsNearbyWarnLocation": "Windows 11'in yeni sürümleri yakındaki ağların listesini uygulamalara yalnızca Konum açıkken verir (Ayarlar > Gizlilik ve güvenlik > Konum, \"Masaüstü uygulamalarının konumunuza erişmesine izin ver\" dahil). Konum kapalıyken koşul hiçbir zaman kontrol edilemez.",
+  "SettingsNearbyWarnSpoof": "Herkes bir erişim noktasına ev veya ofis ağınızın adını verebilir, bu yüzden \"yakında\" yönlendiricinin MAC adresinden daha zayıf bir kanıttır. Bir ağa güvenmenin tek nedeni olarak değil, başka bir koşulla birlikte kullanın.",
+  "SettingsNearbyWarnUnknown": "Liste okunamadığında (Konum kapalı, Wi-Fi kapalı, Wi-Fi adaptörü yok) koşul bilinmez: hiçbir şey değişmez ve ne güvenilir ne de güvenilmeyen ağ kuralları çalışır.",
+  "SettingsNearbyProblem": "Şu anda: {0}",
+  "SettingsTrustedNearbyHint": "Yakındaki Wi-Fi açıkken nearby:OfisWiFi, o Wi-Fi ağı menzildeyken kabloyla bile o yere güvenir.",
+  "TestAdvNearby": "Yakındaki Wi-Fi",
+  "TestAdvNearbyTip": "Menzildeki Wi-Fi adları, virgülle ayrılmış. Boş = menzilde yok.",
+  "TestAdvNearbyUnknown": "bilinmiyor"
 }

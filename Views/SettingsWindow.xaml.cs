@@ -241,6 +241,7 @@ namespace MasselGUARD.Views
             L(TrustedNetworksBox, "TrustedNetworks"); D(AddCurrentTrustedBtn, "TrustedNetworks");
             L(PrimaryNetworkBox, "PrimaryNetworkMode");
             L(SimpleWifiModeToggle, "SimpleWifiMode");
+            L(NearbyWifiToggle, "NearbyWifiEnabled");
             L(HeadlessAutomationToggle, "HeadlessAutomation");
             // (WiFi rules list moved to the main window - no rule buttons to gate here.)
 
@@ -1256,6 +1257,8 @@ namespace MasselGUARD.Views
                 if (PrimaryNetworkBox.SelectedItem == null) PrimaryNetworkBox.SelectedIndex = 0;
             }
             if (SimpleWifiModeToggle != null) SimpleWifiModeToggle.IsChecked = _draft.SimpleWifiMode;
+            if (NearbyWifiToggle != null) NearbyWifiToggle.IsChecked = _draft.NearbyWifiEnabled;
+            RefreshNearbyStatus();
             if (HeadlessAutomationToggle != null) HeadlessAutomationToggle.IsChecked = _draft.HeadlessAutomation;
             ApplySimpleModeEnabling();
         }
@@ -1276,6 +1279,23 @@ namespace MasselGUARD.Views
             // Needs the service: say so instead of silently doing nothing.
             if (_draft.HeadlessAutomation && !_main.ServiceInstalled)
                 _main.ShowThemedInfo(Lang.T("SettingsHeadlessNeedsService"), Lang.T("SettingsHeadlessLabel"));
+        }
+
+        private void NearbyWifi_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading) return;
+            _draft.NearbyWifiEnabled = NearbyWifiToggle?.IsChecked == true;
+            RefreshNearbyStatus();
+        }
+
+        /// <summary>Under the nearby-Wi-Fi toggle (#86): the last scan problem (e.g. Location is off), so the user sees why
+        /// a nearby rule changes nothing. Hidden while the setting is off or the list can be read.</summary>
+        private void RefreshNearbyStatus()
+        {
+            if (NearbyStatusText == null) return;
+            string? problem = _draft.NearbyWifiEnabled ? _main._vm.NearbyProblem : null;
+            NearbyStatusText.Text = problem == null ? "" : Lang.T("SettingsNearbyProblem", problem);
+            NearbyStatusText.Visibility = problem == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private void SimpleWifiMode_Changed(object sender, RoutedEventArgs e)
@@ -3042,6 +3062,7 @@ namespace MasselGUARD.Views
             _main.ConfigSvc.Config.TrustedNetworks     = _draft.TrustedNetworks;
             _main.ConfigSvc.Config.PrimaryNetworkMode  = _draft.PrimaryNetworkMode;
             _main.ConfigSvc.Config.SimpleWifiMode      = _draft.SimpleWifiMode;
+            _main.ConfigSvc.Config.NearbyWifiEnabled   = _draft.NearbyWifiEnabled;
             _main.ConfigSvc.Config.HeadlessAutomation  = _draft.HeadlessAutomation;
             _main.ConfigSvc.Config.NetworkChangeNotify = _draft.NetworkChangeNotify;
             _main.ConfigSvc.Config.FontOverrideEnabled    = _draft.FontOverrideEnabled;
@@ -3060,7 +3081,9 @@ namespace MasselGUARD.Views
             _vm.DoSave(applyTheme: false);   // the theme is applied once, below, and only when it changed
 
             // A different primary-network mode can change which network decides the tunnel right now.
-            if (before.PrimaryNetworkMode != _draft.PrimaryNetworkMode || before.SimpleWifiMode != _draft.SimpleWifiMode)
+            if (before.PrimaryNetworkMode != _draft.PrimaryNetworkMode || before.SimpleWifiMode != _draft.SimpleWifiMode
+                || before.NearbyWifiEnabled != _draft.NearbyWifiEnabled
+                || !before.TrustedNetworks.SequenceEqual(_draft.TrustedNetworks))
                 _main._vm.EvaluateNetworkNow();
 
             // Apply side effects immediately

@@ -77,6 +77,15 @@ namespace MasselGUARD.Services
             var matches = NetworkMatcher.MatchingRules(cfg.Rules, primary,    // table order: first hit wins
                 r => !DnsPolicy.IsDnsOnly(r) && NetworkMatcher.IsRuleUsed(cfg, r));
 
+            // A rule above the first match that cannot be decided (its "nearby Wi-Fi" condition has no scan) might be
+            // the one that should win: change nothing rather than fall through (issue #86).
+            var undecided = NetworkMatcher.FirstUndecided(cfg.Rules, primary, matches.FirstOrDefault(),
+                r => !DnsPolicy.IsDnsOnly(r) && NetworkMatcher.IsRuleUsed(cfg, r));
+            if (undecided != null)
+                return new(ActionKind.None, null, $"Rule \"{undecided.RuleName}\": nearby Wi-Fi unknown → no change",
+                    new List<string> { $"Rule \"{undecided.RuleName}\" ({undecided.ConditionsPlain}) cannot be checked: " +
+                                       "the list of nearby Wi-Fi networks is not available, so nothing changes" });
+
             if (matches.Count > 0)
             {
                 var match = matches[0];
@@ -113,7 +122,14 @@ namespace MasselGUARD.Services
             foreach (var r in cfg.Rules)
             {
                 if (!r.Enabled || r.Kind != "trusted" || DnsPolicy.IsDnsOnly(r)) continue;
-                isTrusted ??= NetworkMatcher.IsTrusted(cfg.TrustedNetworks, primary);
+                if (isTrusted == null)
+                {
+                    isTrusted = NetworkMatcher.TrustState(cfg.TrustedNetworks, primary, cfg.NearbyWifiEnabled);
+                    // A nearby: entry could not be checked and nothing else on the list matched: the network may or may
+                    // not be trusted, so neither side fires and nothing changes (issue #86).
+                    if (isTrusted == null)
+                        return new(ActionKind.None, null, "Trusted networks: nearby Wi-Fi unknown → no change");
+                }
 
                 bool sideMatches = r.TrustedWhenOnList ? isTrusted.Value : !isTrusted.Value;
                 if (!sideMatches) continue;
@@ -397,6 +413,61 @@ namespace MasselGUARD.Services
             Eq("dns-skips-rule-without-profile", DnsPolicy.Evaluate(dnsSkip, eth, now).ProfileId, "corp");
             Check("dns-null-identity-default",
                 DnsPolicy.Evaluate(new AppConfig { DnsAutomationEnabled = true, DefaultDnsProfileId = DnsProfile.AutomaticId }, (NetworkIdentity?)null, now).Action == DnsPolicy.DnsActionKind.Automatic);
+
+            // 8. Nearby Wi-Fi (#86): on a cable at the desk with the office Wi-Fi in range. Unknown = no change.
+            var deskSeen    = eth with { NearbySsids = new[] { "OfficeWiFi" } };
+            var deskNone    = eth with { NearbySsids = Array.Empty<string>() };
+            var deskUnknown = eth;                                         // no scan (Location off)
+            TunnelRule NearbyRule(string tunnel, string? dns = null)
+            {
+                var r = new TunnelRule { Kind = "network", Tunnel = tunnel, DnsProfileId = dns ?? "" };
+                r.SetConditions(new[] { new RuleCondition { By = "conntype", Value = "wired" }, new RuleCondition { By = "nearby", Value = "OfficeWiFi" } });
+                return r;
+            }
+            var near = Cfg(); near.NearbyWifiEnabled = true; near.DefaultAction = "activate"; near.DefaultTunnel = "Full";
+            var rDesk = NearbyRule("");   // at the desk: no tunnel (an explicit disconnect rule, no DNS profile)
+            near.Rules.Add(rDesk);
+            Check("nearby-seen-rule-fires",      engine.EvaluateNetwork(near, deskSeen).Action == ActionKind.Disconnect);
+            Eq("nearby-none-default",            engine.EvaluateNetwork(near, deskNone).TunnelName, "Full");
+            var nu = engine.EvaluateNetwork(near, deskUnknown);
+            Check("nearby-unknown-no-change",    nu.Action == ActionKind.None && nu.Reason.Contains("nearby Wi-Fi unknown"));
+            Check("nearby-unknown-not-counted",  rDesk.ExecutionCount == 1);
+            // A DNS-only nearby rule (#76) takes no part in the tunnel decision, also when it cannot be checked.
+            var nDns = Cfg(); nDns.NearbyWifiEnabled = true; nDns.DefaultAction = "activate"; nDns.DefaultTunnel = "Full";
+            nDns.Rules.Add(NearbyRule("", "corp"));
+            Eq("nearby-dns-only-seen-keeps-tunnel",    engine.EvaluateNetwork(nDns, deskSeen).TunnelName, "Full");
+            Eq("nearby-dns-only-unknown-not-blocking", engine.EvaluateNetwork(nDns, deskUnknown).TunnelName, "Full");
+            // A rule ABOVE that matches still decides; an undecidable rule BELOW the match does not block it.
+            var near2 = Cfg(); near2.NearbyWifiEnabled = true;
+            near2.Rules.Add(new TunnelRule { Kind = "network", MatchBy = "dnssuffix", MatchValue = "corp.example.com", Tunnel = "Corp" });
+            near2.Rules.Add(NearbyRule("X"));
+            Eq("nearby-unknown-below-match", engine.EvaluateNetwork(near2, deskUnknown).TunnelName, "Corp");
+            // Setting off: the rule is not used at all, so the default applies instead of "no change".
+            near.NearbyWifiEnabled = false;
+            Eq("nearby-off-rule-unused", engine.EvaluateNetwork(near, deskUnknown).TunnelName, "Full");
+            // Trusted list with a nearby: entry.
+            var ntr = Cfg(); ntr.NearbyWifiEnabled = true;
+            ntr.TrustedNetworks.Add("nearby:OfficeWiFi");
+            ntr.Rules.Add(new TunnelRule { Kind = "trusted", TrustedWhen = "untrusted", Tunnel = "Full" });
+            ntr.Rules.Add(new TunnelRule { Kind = "trusted", TrustedWhen = "trusted",   Tunnel = "" });
+            Check("nearby-trusted-seen",   engine.EvaluateNetwork(ntr, deskSeen).Action == ActionKind.Disconnect);
+            Eq("nearby-trusted-none",      engine.EvaluateNetwork(ntr, deskNone).TunnelName, "Full");
+            var tu = engine.EvaluateNetwork(ntr, deskUnknown);
+            Check("nearby-trusted-unknown-no-change", tu.Action == ActionKind.None && tu.Reason.Contains("unknown"));
+            ntr.TrustedNetworks.Add("suffix:corp.example.com");             // another entry matches: trusted regardless
+            Check("nearby-trusted-other-entry", engine.EvaluateNetwork(ntr, deskUnknown).Action == ActionKind.Disconnect);
+            ntr.TrustedNetworks.RemoveAt(1); ntr.NearbyWifiEnabled = false;  // setting off: entry ignored, so untrusted
+            Eq("nearby-trusted-off-ignored", engine.EvaluateNetwork(ntr, deskUnknown).TunnelName, "Full");
+            // DNS axis follows the same rules.
+            var nd = Cfg(); nd.NearbyWifiEnabled = true; nd.DefaultDnsProfileId = "quad9";
+            nd.Rules.Add(NearbyRule("", "corp"));
+            Eq("nearby-dns-seen",    DnsPolicy.Evaluate(nd, deskSeen, now).ProfileId, "corp");
+            Eq("nearby-dns-none",    DnsPolicy.Evaluate(nd, deskNone, now).ProfileId, "quad9");
+            Check("nearby-dns-unknown-no-change", DnsPolicy.Evaluate(nd, deskUnknown, now).Action == DnsPolicy.DnsActionKind.None);
+            var ndt = Cfg(); ndt.NearbyWifiEnabled = true; ndt.DefaultDnsProfileId = "quad9"; ndt.TrustedNetworks.Add("nearby:OfficeWiFi");
+            ndt.Rules.Add(new TunnelRule { Kind = "trusted", TrustedWhen = "trusted", DnsProfileId = "corp" });
+            Eq("nearby-dns-trusted-seen", DnsPolicy.Evaluate(ndt, deskSeen, now).ProfileId, "corp");
+            Check("nearby-dns-trusted-unknown", DnsPolicy.Evaluate(ndt, deskUnknown, now).Action == DnsPolicy.DnsActionKind.None);
 
             return (pass, fail, failures);
         }

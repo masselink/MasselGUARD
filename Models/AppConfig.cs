@@ -286,6 +286,13 @@ namespace MasselGUARD.Models
         /// the list but are not used; the rule dialog offers only the SSID. Off by default.</summary>
         public bool SimpleWifiMode { get; set; } = false;
 
+        /// <summary>Issue #86: allow the "Wi-Fi network X is nearby" rule condition and <c>nearby:</c> trusted entries. The
+        /// app then reads the list of Wi-Fi networks in range (a scan at most once a minute, only while a rule or trusted
+        /// entry uses it). Recent Windows 11 only gives that list when Location is on; without it the condition is
+        /// unknown and changes nothing. A hotspot can copy any name, so this is weaker proof than a router MAC.
+        /// Off by default; while off, rules with the condition are not used and <c>nearby:</c> entries are ignored.</summary>
+        public bool NearbyWifiEnabled { get; set; } = false;
+
         /// <summary>With the MasselGUARD service installed: keep applying the network rules (tunnel + DNS) from the
         /// service while no window is open, e.g. before sign-in. The window pushes its config to the service and
         /// the service hands control back when a window renews its lease. Off by default.</summary>

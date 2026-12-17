@@ -19,9 +19,13 @@ namespace MasselGUARD.Models
         public const string AdapterDesc = "adapterdesc";
         /// <summary>The adapter's OWN MAC address (not the router's). Exact match.</summary>
         public const string AdapterMac  = "adaptermac";
+        /// <summary>A Wi-Fi network (SSID) that is in range, connected or not (issue #86). A fact about the PC's
+        /// surroundings, not about one adapter. Needs <c>AppConfig.NearbyWifiEnabled</c>; while the scan cannot run
+        /// the condition is unknown (see <see cref="NetworkIdentity.NearbySsids"/>).</summary>
+        public const string NearbySsid  = "nearby";
 
         public static bool IsKnown(string? v) =>
-            v is Ssid or DnsSuffix or GatewayMac or Subnet or ConnectionType or AdapterName or AdapterDesc or AdapterMac;
+            v is Ssid or DnsSuffix or GatewayMac or Subnet or ConnectionType or AdapterName or AdapterDesc or AdapterMac or NearbySsid;
     }
 
     /// <summary>String values for <c>AppConfig.PrimaryNetworkMode</c>.</summary>
@@ -65,6 +69,12 @@ namespace MasselGUARD.Models
         /// <summary>The adapter's own MAC, normalised "aa:bb:cc:dd:ee:ff". Not the gateway's.</summary>
         public string? AdapterMac { get; init; }
 
+        /// <summary>Wi-Fi networks in range (issue #86), the same list on every adapter of a snapshot. Only the SSIDs
+        /// that a rule or trusted entry asks about are kept, so a busy street does not look like a network change.
+        /// NULL = UNKNOWN (the feature is off, there is no Wi-Fi adapter, the radio is off, or Windows refused the
+        /// scan because Location is off): a "nearby" condition is then neither true nor false.</summary>
+        public IReadOnlyList<string>? NearbySsids { get; init; }
+
         public bool IsWifi  => Kind == KindWifi;
         public bool IsWired => Kind == KindWired;
         public bool IsMobile => Kind == KindMobile;
@@ -83,7 +93,8 @@ namespace MasselGUARD.Models
         /// snapshot is identical to the previous one (no action, no log noise).</summary>
         public string Fingerprint() => string.Join("|",
             AdapterId, Kind, Ssid ?? "", IsOpen ? "1" : "0", DnsSuffix ?? "", GatewayMac ?? "",
-            Gateway ?? "", string.Join(",", Subnets), IsPrimary ? "P" : "-", AdapterDescription ?? "", AdapterMac ?? "");
+            Gateway ?? "", string.Join(",", Subnets), IsPrimary ? "P" : "-", AdapterDescription ?? "", AdapterMac ?? "",
+            NearbySsids == null ? "?" : string.Join(",", NearbySsids));
     }
 
     /// <summary>The connected physical adapters at one moment, with the primary one flagged.</summary>

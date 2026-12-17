@@ -1362,5 +1362,20 @@
   "DnsSpeedAgain": "Erneut testen",
   "DnsEditTestTip": "Misst dieses Profil, wie oben eingegeben (es wird nichts gespeichert), und zeigt die Antwortzeit.",
   "LogLevelDebug": "Debug",
-  "LogLevelHint": "Normal: Aktionen und Probleme. Erweitert: auch, was bei Tunneln, Netzwerken und Automatisierung passiert. Debug: auch technische Details (System, Konto, Symbole, Abfragen)."
+  "LogLevelHint": "Normal: Aktionen und Probleme. Erweitert: auch, was bei Tunneln, Netzwerken und Automatisierung passiert. Debug: auch technische Details (System, Konto, Symbole, Abfragen).",
+  "DiagNearby": "WLAN in der Nähe",
+  "RuleMatchHintNearby": "Ein WLAN in Reichweite, verbunden oder nicht, zum Beispiel das Büro-WLAN, während Sie am Schreibtisch per Kabel arbeiten. Wird etwa einmal pro Minute geprüft. Kann die Liste der WLANs in der Nähe nicht gelesen werden, ist die Bedingung unbekannt und die Regel ändert nichts.",
+  "RuleMatchValueNearby": "WLAN-Name (SSID) in Reichweite",
+  "RuleFetchNearbyUnknown": "Die Liste der WLANs in der Nähe kann gerade nicht gelesen werden. Ist der Standort in Windows eingeschaltet (Einstellungen > Datenschutz und Sicherheit > Standort) und ist das WLAN eingeschaltet?",
+  "RuleNotUsedNearby": "WLAN in der Nähe ist in den Einstellungen aus",
+  "SettingsNearbyLabel": "WLANs in der Nähe in Regeln",
+  "SettingsNearbyDesc": "Damit kann eine Regel prüfen, ob ein WLAN in Reichweite ist, auch wenn Sie per Kabel oder mit einem anderen Netzwerk verbunden sind (Regelbedingung \"WLAN in der Nähe\" und nearby:-Einträge in der Liste vertrauenswürdiger Netzwerke). Die Liste der WLANs in Reichweite wird etwa einmal pro Minute gelesen, nur solange eine Regel oder ein Eintrag sie verwendet.",
+  "SettingsNearbyWarnLocation": "Neuere Versionen von Windows 11 geben Apps die Liste der WLANs in der Nähe nur, wenn der Standort eingeschaltet ist (Einstellungen > Datenschutz und Sicherheit > Standort, auch \"Desktop-Apps den Zugriff auf Ihren Standort erlauben\"). Bei ausgeschaltetem Standort kann die Bedingung nie geprüft werden.",
+  "SettingsNearbyWarnSpoof": "Jeder kann einen Hotspot nach Ihrem Heim- oder Büronetzwerk benennen, daher ist \"in der Nähe\" ein schwächerer Nachweis als die MAC-Adresse des Routers. Verwenden Sie es zusammen mit einer anderen Bedingung, nicht als einzigen Grund, einem Netzwerk zu vertrauen.",
+  "SettingsNearbyWarnUnknown": "Kann die Liste nicht gelesen werden (Standort aus, WLAN aus, kein WLAN-Adapter), ist die Bedingung unbekannt: Es ändert sich nichts, und weder Regeln für vertrauenswürdige noch für nicht vertrauenswürdige Netzwerke greifen.",
+  "SettingsNearbyProblem": "Aktuell: {0}",
+  "SettingsTrustedNearbyHint": "Mit eingeschaltetem WLAN in der Nähe vertraut nearby:BueroWLAN dem Ort, sobald dieses WLAN in Reichweite ist, auch per Kabel.",
+  "TestAdvNearby": "WLAN in der Nähe",
+  "TestAdvNearbyTip": "WLAN-Namen in Reichweite, durch Kommas getrennt. Leer = keines in Reichweite.",
+  "TestAdvNearbyUnknown": "unbekannt"
 }

@@ -57,10 +57,12 @@ namespace MasselGUARD.Views
                           Func<IReadOnlyList<WifiHistoryEntry>>? recentNetworks = null,
                           bool simpleMode = false,
                           IReadOnlyList<RuleCondition>? prefillConditions = null,
-                          string? prefillNetworkLabel = null)
+                          string? prefillNetworkLabel = null,
+                          Func<IReadOnlyList<string>?>? scanNearby = null)
         {
             InitializeComponent();
             LocalizeDayButtons();
+            _scanNearby     = scanNearby;
             _captureNetwork = captureNetwork;
             _listAdapters   = listAdapters;
             _recentNetworks = recentNetworks;
@@ -358,6 +360,8 @@ namespace MasselGUARD.Views
         // ── Network conditions: rows of [is / is not] [SSID / DNS suffix / gateway MAC / subnet] [value] ───
 
         private readonly Func<NetworkSnapshot>? _captureNetwork;
+        /// <summary>Non-null while "nearby Wi-Fi" is on in Settings (#86): offers the condition and lists what is in range.</summary>
+        private readonly Func<IReadOnlyList<string>?>? _scanNearby;
         private readonly Func<IReadOnlyList<NetworkIdentity>>? _listAdapters;
         private readonly Func<IReadOnlyList<WifiHistoryEntry>>? _recentNetworks;
         private readonly List<CondRow> _rows = new();
@@ -388,6 +392,7 @@ namespace MasselGUARD.Views
             NetworkMatchBy.AdapterName => "RuleMatchHintAdapterName",
             NetworkMatchBy.AdapterDesc => "RuleMatchHintAdapterDesc",
             NetworkMatchBy.AdapterMac  => "RuleMatchHintAdapterMac",
+            NetworkMatchBy.NearbySsid  => "RuleMatchHintNearby",
             _                         => "RuleMatchHintSsid",
         };
 
@@ -400,6 +405,7 @@ namespace MasselGUARD.Views
             NetworkMatchBy.AdapterName => "DiagAdapterName",
             NetworkMatchBy.AdapterDesc => "DiagAdapterDesc",
             NetworkMatchBy.AdapterMac  => "DiagAdapterMac",
+            NetworkMatchBy.NearbySsid  => "RuleMatchValueNearby",
             _                         => "RuleDialogSsidLabel",
         };
 
@@ -419,22 +425,21 @@ namespace MasselGUARD.Views
             row.OpBox.SelectedIndex = init?.Not == true ? 1 : 0;
 
             row.ByBox = new ComboBox { Margin = new Thickness(0, 0, 6, 0) };
-            foreach (var (by, key) in new[]
+            string startBy = init != null && NetworkMatchBy.IsKnown(init.By) ? init.By : NetworkMatchBy.Ssid;
+            var choices = new List<(string by, string key)>
             {
                 (NetworkMatchBy.Ssid, "DiagSsid"), (NetworkMatchBy.DnsSuffix, "DiagDnsSuffix"),
                 (NetworkMatchBy.GatewayMac, "DiagGatewayMac"), (NetworkMatchBy.Subnet, "DiagSubnet"),
                 (NetworkMatchBy.ConnectionType, "DiagConnType"),
                 (NetworkMatchBy.AdapterName, "DiagAdapterName"), (NetworkMatchBy.AdapterDesc, "DiagAdapterDesc"),
                 (NetworkMatchBy.AdapterMac, "DiagAdapterMac"),
-            })
-                row.ByBox.Items.Add(new ComboBoxItem { Content = Lang.T(key), Tag = by });
-            string startBy = init != null && NetworkMatchBy.IsKnown(init.By) ? init.By : NetworkMatchBy.Ssid;
-            row.ByBox.SelectedIndex = startBy switch
-            {
-                NetworkMatchBy.DnsSuffix => 1, NetworkMatchBy.GatewayMac => 2, NetworkMatchBy.Subnet => 3,
-                NetworkMatchBy.ConnectionType => 4, NetworkMatchBy.AdapterName => 5,
-                NetworkMatchBy.AdapterDesc => 6, NetworkMatchBy.AdapterMac => 7, _ => 0,
             };
+            // "Nearby Wi-Fi" (#86) only while it is on in Settings, or when the rule already has it (so it can be edited).
+            if (_scanNearby != null || startBy == NetworkMatchBy.NearbySsid)
+                choices.Add((NetworkMatchBy.NearbySsid, "DiagNearby"));
+            foreach (var (by, key) in choices)
+                row.ByBox.Items.Add(new ComboBoxItem { Content = Lang.T(key), Tag = by });
+            row.ByBox.SelectedIndex = Math.Max(0, choices.FindIndex(c => c.by == startBy));
 
             bool startType = startBy == NetworkMatchBy.ConnectionType;
             row.ValueBox = new TextBox { Margin = new Thickness(0, 0, 6, 0), Text = startType ? "" : init?.Value ?? "" };
@@ -543,6 +548,28 @@ namespace MasselGUARD.Views
         private async void Fetch(CondRow row)
         {
             string by = row.By;
+
+            // Nearby Wi-Fi (#86): offer every network in range right now, not only the connected one.
+            if (by == NetworkMatchBy.NearbySsid)
+            {
+                IReadOnlyList<string>? inRange = null;
+                if (_scanNearby != null)
+                {
+                    row.FetchBtn.IsEnabled = false;
+                    try { inRange = await System.Threading.Tasks.Task.Run(_scanNearby); }
+                    catch { /* unknown */ }
+                    finally { row.FetchBtn.IsEnabled = true; }
+                }
+                if (inRange == null) { Notice(Lang.T("RuleFetchNearbyUnknown"), Lang.T("BtnFetchNetwork")); return; }
+                var list = inRange.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+                if (list.Count == 0) { Notice(Lang.T("RuleFetchNone"), Lang.T("BtnFetchNetwork")); return; }
+                if (list.Count == 1) { ApplyFetched(row, list[0], false); return; }
+                var nearbyEntries = new List<FetchEntry> { FetchEntry.Header(Lang.T("DiagNearby")) };
+                nearbyEntries.AddRange(list.Select(v => FetchEntry.Item(v, v)));
+                FetchMenu.Show(row.FetchBtn, nearbyEntries, v => ApplyFetched(row, v, false));
+                return;
+            }
+
             NetworkSnapshot? snap = null;
             if (_captureNetwork != null)
             {

@@ -3565,7 +3565,8 @@ namespace MasselGUARD
                 recentNetworks: () => HistorySvc.SsidEntries,
                 simpleMode:     ConfigSvc.Config.SimpleWifiMode,
                 prefillConditions: prefill,
-                prefillNetworkLabel: label)
+                prefillNetworkLabel: label,
+                scanNearby: NearbyScanFunc())
                 { Owner = this };
             if (dlg.ShowDialog() != true) return;
             var rule = new Models.TunnelRule
@@ -3692,7 +3693,8 @@ namespace MasselGUARD
                 captureNetwork: CaptureNetworkSnapshot,
                 listAdapters:   NetworkMonitor.ListPhysicalAdapters,
                 recentNetworks: () => HistorySvc.SsidEntries,
-                simpleMode:     ConfigSvc.Config.SimpleWifiMode)
+                simpleMode:     ConfigSvc.Config.SimpleWifiMode,
+                scanNearby:     NearbyScanFunc())
                 { Owner = this };
             if (dlg.ShowDialog() != true) return;
             rule.Kind        = dlg.ResultKind;
@@ -3739,6 +3741,10 @@ namespace MasselGUARD
         /// <summary>Live snapshot of the connected Wi-Fi / wired networks (SSID from the WLAN service).
         /// May block ~1.5 s per adapter on the gateway ARP lookup - call off the UI thread.</summary>
         internal NetworkSnapshot CaptureNetworkSnapshot() => _vm.CaptureNetwork(forceMac: true);
+
+        /// <summary>The rule dialog's nearby-Wi-Fi scan (#86): null while the setting is off, so the condition is not offered.</summary>
+        private Func<IReadOnlyList<string>?>? NearbyScanFunc() =>
+            ConfigSvc.Config.NearbyWifiEnabled ? _vm.ScanAllNearby : null;
 
         /// <summary>Advanced test: describe (or fetch) a network and see which rule the automation would pick,
         /// with the reasoning. Read-only and independent of the selected row, so it is always available.</summary>
@@ -4263,7 +4269,8 @@ namespace MasselGUARD
                 // Kind-aware display comes straight from the rule (handles wifi / schedule / trusted).
                 RuleName       = r.RuleName;
                 NotUsed        = !NetworkMatcher.IsRuleUsed(main.ConfigSvc.Config, r);
-                Ssid           = r.SsidDisplay + (NotUsed ? "   ⊘ " + Lang.T("RuleNotUsedSimple") : "");
+                Ssid           = r.SsidDisplay + (NotUsed ? "   ⊘ " + Lang.T(!main.ConfigSvc.Config.NearbyWifiEnabled && NetworkMatcher.UsesNearby(r)
+                                                                            ? "RuleNotUsedNearby" : "RuleNotUsedSimple") : "");
                 TunnelName     = string.IsNullOrEmpty(r.Tunnel) ? "" : r.Tunnel;
                 // Tunnel action: a tunnel connects; an empty tunnel disconnects, except for a DNS-only
                 // rule (empty tunnel + a DNS profile), which has no tunnel action (issue #76) and only

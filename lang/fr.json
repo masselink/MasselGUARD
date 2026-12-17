@@ -1362,5 +1362,20 @@
   "DnsSpeedAgain": "Tester à nouveau",
   "DnsEditTestTip": "Mesure ce profil tel que saisi ci-dessus (rien n'est enregistré) et affiche son temps de réponse.",
   "LogLevelDebug": "Débogage",
-  "LogLevelHint": "Normal : actions et problèmes. Étendu : aussi ce qui se passe sur les tunnels, les réseaux et l'automatisation. Débogage : aussi les détails techniques (système, compte, icônes, recherches)."
+  "LogLevelHint": "Normal : actions et problèmes. Étendu : aussi ce qui se passe sur les tunnels, les réseaux et l'automatisation. Débogage : aussi les détails techniques (système, compte, icônes, recherches).",
+  "DiagNearby": "Wi-Fi à proximité",
+  "RuleMatchHintNearby": "Un réseau Wi-Fi à portée, connecté ou non, par exemple le Wi-Fi du bureau pendant que vous travaillez à votre poste sur un câble. Vérifié environ une fois par minute. Si la liste des réseaux à proximité ne peut pas être lue, la condition est inconnue et la règle ne change rien.",
+  "RuleMatchValueNearby": "Nom Wi-Fi (SSID) à portée",
+  "RuleFetchNearbyUnknown": "La liste des réseaux Wi-Fi à proximité ne peut pas être lue pour le moment. La localisation est-elle activée dans Windows (Paramètres > Confidentialité et sécurité > Localisation) et le Wi-Fi est-il allumé ?",
+  "RuleNotUsedNearby": "le Wi-Fi à proximité est désactivé dans les paramètres",
+  "SettingsNearbyLabel": "Réseaux Wi-Fi à proximité dans les règles",
+  "SettingsNearbyDesc": "Permet à une règle de vérifier si un réseau Wi-Fi est à portée, même quand vous êtes connecté par câble ou à un autre réseau (condition de règle \"Wi-Fi à proximité\" et entrées nearby: dans la liste des réseaux de confiance). La liste des réseaux à portée est lue environ une fois par minute, uniquement lorsqu'une règle ou une entrée l'utilise.",
+  "SettingsNearbyWarnLocation": "Les versions récentes de Windows 11 ne donnent la liste des réseaux à proximité aux applications que si la localisation est activée (Paramètres > Confidentialité et sécurité > Localisation, y compris \"Autoriser les applications de bureau à accéder à votre position\"). Localisation désactivée, la condition ne peut jamais être vérifiée.",
+  "SettingsNearbyWarnSpoof": "N'importe qui peut donner à un point d'accès le nom de votre réseau domestique ou professionnel, donc \"à proximité\" est une preuve plus faible que l'adresse MAC du routeur. Utilisez-le avec une autre condition, pas comme seule raison de faire confiance à un réseau.",
+  "SettingsNearbyWarnUnknown": "Si la liste ne peut pas être lue (localisation désactivée, Wi-Fi éteint, aucun adaptateur Wi-Fi), la condition est inconnue : rien ne change, et ni les règles de confiance ni celles de non-confiance ne s'appliquent.",
+  "SettingsNearbyProblem": "Actuellement : {0}",
+  "SettingsTrustedNearbyHint": "Avec le Wi-Fi à proximité activé, nearby:WiFiBureau fait confiance au lieu dès que ce réseau Wi-Fi est à portée, même sur un câble.",
+  "TestAdvNearby": "Wi-Fi à proximité",
+  "TestAdvNearbyTip": "Noms Wi-Fi à portée, séparés par des virgules. Vide = aucun à portée.",
+  "TestAdvNearbyUnknown": "inconnu"
 }

@@ -221,11 +221,13 @@ namespace MasselGUARD.Services
         /// <param name="resolveGatewayMac">Set false to skip the ARP lookup (faster, MAC stays null).</param>
         /// <param name="wifiOnly">Simple Wi-Fi mode: only Wi-Fi adapters are considered, so a docked cable can never
         /// become the primary network.</param>
+        /// <param name="nearbySsids">Wi-Fi networks in range (issue #86), put on every adapter; null = unknown.</param>
         public static NetworkSnapshot Capture(
             string? primaryMode = null,
             Func<Guid, (string? ssid, bool isOpen)>? wifiLookup = null,
             bool resolveGatewayMac = true,
-            bool wifiOnly = false)
+            bool wifiOnly = false,
+            IReadOnlyList<string>? nearbySsids = null)
         {
             NetworkInterface[] all;
             try { all = NetworkInterface.GetAllNetworkInterfaces(); }
@@ -238,7 +240,7 @@ namespace MasselGUARD.Services
             {
                 if (!IsCandidate(n, out var kind)) continue;
                 if (wifiOnly && kind != NetworkIdentity.KindWifi) continue;
-                try { list.Add(Describe(n, kind, metrics, wifiLookup, resolveGatewayMac)); }
+                try { list.Add(Describe(n, kind, metrics, wifiLookup, resolveGatewayMac) with { NearbySsids = nearbySsids }); }
                 catch { /* skip an adapter that vanished mid-read */ }
             }
 

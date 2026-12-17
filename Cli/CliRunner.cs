@@ -358,9 +358,13 @@ namespace MasselGUARD.Cli
             using var wifi = new Services.WiFiService();
             wifi.Start();
             wifi.QueryCurrentSsid();
+            // Nearby Wi-Fi (#86): only scanned when the setting is on and a rule or trusted entry uses it.
+            var nearbyInUse = Services.NetworkMatcher.NearbySsidsInUse(cfg);
+            Services.WiFiService.NearbyScan? nearbyScan = cfg.NearbyWifiEnabled && nearbyInUse.Count > 0 ? wifi.ScanNearby() : null;
             var snap = Services.NetworkMonitor.Capture(cfg.PrimaryNetworkMode,
                 guid => guid == wifi.CurrentInterfaceGuid ? (wifi.CurrentSsid, wifi.IsOpenNetwork) : (null, false),
-                wifiOnly: cfg.SimpleWifiMode);
+                wifiOnly: cfg.SimpleWifiMode,
+                nearbySsids: Services.NetworkMatcher.FilterNearby(nearbyScan?.Ssids, nearbyInUse));
 
             var now    = DateTime.Now;
             var engine = new Services.RuleEngine();
@@ -380,6 +384,12 @@ namespace MasselGUARD.Cli
                 CliOutput.PrintJson(new
                 {
                     primary_mode   = cfg.PrimaryNetworkMode,
+                    nearby_wifi    = new
+                    {
+                        enabled = cfg.NearbyWifiEnabled, in_use = nearbyInUse.OrderBy(x => x).ToList(),
+                        nearby = Services.NetworkMatcher.FilterNearby(nearbyScan?.Ssids, nearbyInUse),
+                        problem = nearbyScan?.Problem,
+                    },
                     networks = snap.Adapters.Select(a => new
                     {
                         adapter = a.AdapterName, adapter_description = a.AdapterDescription, adapter_mac = a.AdapterMac,
@@ -398,6 +408,18 @@ namespace MasselGUARD.Cli
             CliOutput.Info($"Primary mode:   {cfg.PrimaryNetworkMode}");
             CliOutput.Info($"Simple Wi-Fi:   {(cfg.SimpleWifiMode ? "ON - only Wi-Fi networks and plain SSID rules are used" : "off")}");
             CliOutput.Info("Rule order:     first matching rule in the rules table, top-down");
+            if (!cfg.NearbyWifiEnabled)
+                CliOutput.Info("Nearby Wi-Fi:   off" + (nearbyInUse.Count > 0 || cfg.Rules.Any(Services.NetworkMatcher.UsesNearby) ? " (rules that use it are not used)" : ""));
+            else if (nearbyInUse.Count == 0)
+                CliOutput.Info("Nearby Wi-Fi:   on, not used by any rule or trusted entry");
+            else if (nearbyScan?.Ssids == null)
+                CliOutput.Info($"Nearby Wi-Fi:   UNKNOWN - {nearbyScan?.Problem}; conditions that use it change nothing");
+            else
+            {
+                var seen = Services.NetworkMatcher.FilterNearby(nearbyScan.Ssids, nearbyInUse)!;
+                CliOutput.Info($"Nearby Wi-Fi:   in range: {(seen.Count == 0 ? "none" : string.Join(", ", seen))} " +
+                               $"(of {string.Join(", ", nearbyInUse.OrderBy(x => x))})");
+            }
             if (snap.IsEmpty) CliOutput.Info("Networks:       none connected");
             else
             {

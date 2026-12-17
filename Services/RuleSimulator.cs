@@ -41,6 +41,9 @@ namespace MasselGUARD.Services
             S($"DNS suffix: {net.DnsSuffix ?? "-"}   gateway MAC: {net.GatewayMac ?? "-"}   " +
               $"subnets: {(net.Subnets.Count == 0 ? "-" : string.Join(", ", net.Subnets))}", SimLevel.Muted, 1);
             S($"Adapter: {net.AdapterName}   description: {net.AdapterDescription ?? "-"}   adapter MAC: {net.AdapterMac ?? "-"}", SimLevel.Muted, 1);
+            if (cfg.NearbyWifiEnabled)
+                S(net.NearbySsids == null ? "Nearby Wi-Fi: unknown (the list of nearby networks cannot be read)"
+                                          : $"Nearby Wi-Fi: {(net.NearbySsids.Count == 0 ? "none" : string.Join(", ", net.NearbySsids))}", SimLevel.Muted, 1);
 
             // ── 1. Automation switches ────────────────────────────────────────
             S("1. Automation", SimLevel.Info);
@@ -74,7 +77,13 @@ namespace MasselGUARD.Services
                         any = true;
                         string head = $"#{i + 1} \"{r.RuleName}\"";
                         if (!r.Enabled) { S($"{head}: disabled, skipped.", SimLevel.Muted, 1); continue; }
-                        if (!NetworkMatcher.IsRuleUsed(cfg, r)) { S($"{head}: not used in Simple Wi-Fi mode (more than a plain SSID condition), skipped.", SimLevel.Muted, 1); continue; }
+                        if (!NetworkMatcher.IsRuleUsed(cfg, r))
+                        {
+                            S(!cfg.NearbyWifiEnabled && NetworkMatcher.UsesNearby(r)
+                                ? $"{head}: uses nearby Wi-Fi, which is off in Settings, skipped."
+                                : $"{head}: not used in Simple Wi-Fi mode (more than a plain SSID condition), skipped.", SimLevel.Muted, 1);
+                            continue;
+                        }
                         if (DnsPolicy.IsDnsOnly(r)) { S($"{head}: DNS-only rule (no tunnel), takes no part in the tunnel decision: skipped.", SimLevel.Muted, 1); continue; }
                         var conds = r.EffectiveConditions;
                         if (conds.Count == 0) { S($"{head}: has no conditions, never matches.", SimLevel.Muted, 1); continue; }
@@ -82,14 +91,21 @@ namespace MasselGUARD.Services
                         S($"{head}:", SimLevel.Info, 1);
                         foreach (var c in conds)
                         {
-                            bool holds = NetworkMatcher.ConditionHolds(c, net);
+                            var st = NetworkMatcher.ConditionState(c, net);
+                            bool holds = st == true;
                             string why = c.Not && c.By == NetworkMatchBy.GatewayMac && string.IsNullOrEmpty(net.GatewayMac)
                                 ? " (the gateway MAC is unknown, so a negation cannot be confirmed)" : "";
-                            S($"{c.ToPlain().Replace("NOT ", "")} {(c.Not ? "is not" : "is")}: {(holds ? "holds" : "fails")}{why}",
-                              holds ? SimLevel.Good : SimLevel.Bad, 2);
+                            if (st == null)
+                                S($"{c.ToPlain().Replace("NOT ", "")} {(c.Not ? "is not" : "is")}: unknown (the nearby list cannot be read)", SimLevel.Muted, 2);
+                            else
+                                S($"{c.ToPlain().Replace("NOT ", "")} {(c.Not ? "is not" : "is")}: {(holds ? "holds" : "fails")}{why}",
+                                  holds ? SimLevel.Good : SimLevel.Bad, 2);
                         }
-                        bool all = NetworkMatcher.RuleMatches(r, net);
-                        if (!all)                       S("not all conditions hold: no match.", SimLevel.Bad, 2);
+                        var state = NetworkMatcher.RuleState(r, net);
+                        bool all = state == true;
+                        if (state == null && !decided)  { S("cannot be decided while nearby Wi-Fi is unknown: NOTHING CHANGES (lower rules and the default are not reached).", SimLevel.Bad, 2); decided = true; }
+                        else if (state == null)         S("cannot be decided, but a rule higher in the table already matched: ignored.", SimLevel.Muted, 2);
+                        else if (!all)                  S("not all conditions hold: no match.", SimLevel.Bad, 2);
                         else if (!decided)              { S("all conditions hold: FIRST MATCH, this rule decides.", SimLevel.Good, 2); decided = true; winner = r; }
                         else                            S("all conditions hold, but a rule higher in the table already matched: ignored.", SimLevel.Muted, 2);
                     }
@@ -101,9 +117,16 @@ namespace MasselGUARD.Services
                     if (decided) S("Not reached (a network rule already decided).", SimLevel.Muted, 1);
                     else
                     {
-                        bool trusted = NetworkMatcher.IsTrusted(cfg.TrustedNetworks, net);
+                        var trustState = NetworkMatcher.TrustState(cfg.TrustedNetworks, net, cfg.NearbyWifiEnabled);
+                        bool trusted = trustState == true;
                         var tr = cfg.Rules.Select((r, i) => (r, i)).Where(x => x.r.Kind == "trusted").ToList();
                         if (tr.Count == 0) S("There are no trusted-network rules.", SimLevel.Muted, 1);
+                        else if (trustState == null && tr.Any(x => x.r.Enabled))
+                        {
+                            S("No trusted entry matches and a nearby: entry cannot be checked (the nearby list cannot be read): " +
+                              "neither trusted nor untrusted rules fire and NOTHING CHANGES.", SimLevel.Bad, 1);
+                            decided = true;
+                        }
                         else
                         {
                             S($"The network is {(trusted ? "ON" : "NOT on")} the trusted list ({cfg.TrustedNetworks.Count} entries).", SimLevel.Info, 1);
@@ -161,7 +184,7 @@ namespace MasselGUARD.Services
         public static NetworkIdentity Describe(bool wired, string? ssid, bool open, string? dnsSuffix,
                                                string? gatewayMac, IEnumerable<string>? subnets,
                                                string? adapterName = null, string? adapterDescription = null,
-                                               string? adapterMac = null) =>
+                                               string? adapterMac = null, IEnumerable<string>? nearbySsids = null) =>
             new("simulated",
                 string.IsNullOrWhiteSpace(adapterName) ? (wired ? "Wired (simulated)" : "Wi-Fi (simulated)") : adapterName.Trim(),
                 wired ? NetworkIdentity.KindWired : NetworkIdentity.KindWifi,
@@ -175,6 +198,7 @@ namespace MasselGUARD.Services
             {
                 AdapterDescription = string.IsNullOrWhiteSpace(adapterDescription) ? null : adapterDescription.Trim(),
                 AdapterMac         = NetworkMatcher.NormalizeMac(adapterMac),
+                NearbySsids        = nearbySsids?.Select(s => s.Trim()).Where(s => s.Length > 0).ToList(),   // null = unknown
             };
 
         // ── Self-test (run via `MasselGUARDcli selftest`) ─────────────────────
@@ -261,6 +285,17 @@ namespace MasselGUARD.Services
             Check("sim-adapter-other-nic", Run(adapterCfg, Describe(true, null, false, null, null, null, "Ethernet", "Intel I219", null), now).Winner == null);
             var dw = Describe(true, "Ignored", true, null, null, null);
             Check("sim-describe-wired-no-ssid", dw.Ssid == null && !dw.IsOpen && dw.IsWired);
+
+            // Nearby Wi-Fi (#86): unknown stops the walk with "nothing changes"; a seen network matches.
+            var nearCfg = new AppConfig { EnableTunnels = true, NearbyWifiEnabled = true, DefaultAction = "activate", DefaultTunnel = "Full" };
+            var rNear = Net("", "Desk", C("conntype", "wired"), C("nearby", "OfficeWiFi"));
+            nearCfg.Rules.Add(rNear);
+            var nSeen = Run(nearCfg, Describe(true, null, false, null, null, null, nearbySsids: new[] { "OfficeWiFi" }), now);
+            Check("sim-nearby-seen", nSeen.Winner == rNear && nSeen.Tunnel.Action == RuleEngine.ActionKind.Disconnect);
+            var nUnk = Run(nearCfg, Describe(true, null, false, null, null, null), now);
+            Check("sim-nearby-unknown", nUnk.Winner == null && nUnk.Tunnel.Action == RuleEngine.ActionKind.None
+                                        && nUnk.Steps.Any(s => s.Text.Contains("NOTHING CHANGES")));
+            Check("sim-describe-nearby-unknown", Describe(true, null, false, null, null, null).NearbySsids == null);
 
             return (pass, fail, failures);
         }

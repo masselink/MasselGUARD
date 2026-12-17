@@ -900,6 +900,47 @@
                                 </Grid>
                             </Border>
 
+                            <!-- Nearby Wi-Fi (#86): optional, off by default, with what it needs and how strong it is -->
+                            <Border Style="{StaticResource SettingsCard}" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="{Binding [SettingsNearbyLabel], Source={x:Static local:Lang.Instance}}"
+                                                       FontFamily="{DynamicResource Theme.FontFamily}" FontSize="11"
+                                                       FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                            <TextBlock Text="{Binding [SettingsNearbyDesc], Source={x:Static local:Lang.Instance}}"
+                                                       FontFamily="{DynamicResource Theme.FontFamily}" FontSize="9"
+                                                       Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                        <ToggleButton Grid.Column="1" x:Name="NearbyWifiToggle"
+                                                      Width="44" Height="22" Margin="16,0,0,0" VerticalAlignment="Top"
+                                                      Style="{StaticResource ToggleSwitch}"
+                                                      Checked="NearbyWifi_Changed" Unchecked="NearbyWifi_Changed"/>
+                                    </Grid>
+                                    <Border Background="{DynamicResource WarningBg}" BorderBrush="{DynamicResource WarningColor}"
+                                            BorderThickness="1" CornerRadius="3" Padding="10,7" Margin="0,10,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding [SettingsNearbyWarnLocation], Source={x:Static local:Lang.Instance}}"
+                                                       FontFamily="{DynamicResource Theme.FontFamily}" FontSize="9"
+                                                       Foreground="{DynamicResource WarningColor}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding [SettingsNearbyWarnSpoof], Source={x:Static local:Lang.Instance}}"
+                                                       FontFamily="{DynamicResource Theme.FontFamily}" FontSize="9"
+                                                       Foreground="{DynamicResource WarningColor}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                            <TextBlock Text="{Binding [SettingsNearbyWarnUnknown], Source={x:Static local:Lang.Instance}}"
+                                                       FontFamily="{DynamicResource Theme.FontFamily}" FontSize="9"
+                                                       Foreground="{DynamicResource WarningColor}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock x:Name="NearbyStatusText" Visibility="Collapsed"
+                                               FontFamily="{DynamicResource Theme.FontFamily}" FontSize="9" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource WarningColor}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Border>
+
                             <!-- Keep automation running in the service while no window is open -->
                             <Border Style="{StaticResource SettingsCard}" Margin="0,0,0,16">
                                 <Grid>
@@ -1020,6 +1061,10 @@
                                                Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"
                                                Margin="0,4,0,0"/>
                                     <TextBlock Text="{Binding [SettingsTrustedPrefixHint], Source={x:Static local:Lang.Instance}}"
+                                               FontFamily="{DynamicResource Theme.FontFamily}" FontSize="9"
+                                               Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"
+                                               Margin="0,4,0,0"/>
+                                    <TextBlock Text="{Binding [SettingsTrustedNearbyHint], Source={x:Static local:Lang.Instance}}"
                                                FontFamily="{DynamicResource Theme.FontFamily}" FontSize="9"
                                                Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"
                                                Margin="0,4,0,0"/>

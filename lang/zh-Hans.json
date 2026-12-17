@@ -1362,5 +1362,20 @@
   "DnsSpeedAgain": "重新测试",
   "DnsEditTestTip": "按上方输入的内容测量此配置文件（不会保存任何内容），并显示响应时间。",
   "LogLevelDebug": "调试",
-  "LogLevelHint": "普通：操作和问题。扩展：还包括隧道、网络和自动化中发生的事情。调试：还包括技术细节（系统、账户、图标、查询）。"
+  "LogLevelHint": "普通：操作和问题。扩展：还包括隧道、网络和自动化中发生的事情。调试：还包括技术细节（系统、账户、图标、查询）。",
+  "DiagNearby": "附近的 Wi-Fi",
+  "RuleMatchHintNearby": "在范围内的 Wi-Fi 网络,无论是否已连接,例如你在办公桌前用网线工作时办公室的 Wi-Fi。大约每分钟检查一次。无法读取附近网络列表时,该条件为未知,规则不会做任何更改。",
+  "RuleMatchValueNearby": "范围内的 Wi-Fi 名称 (SSID)",
+  "RuleFetchNearbyUnknown": "目前无法读取附近的 Wi-Fi 网络列表。Windows 中的定位是否已打开(设置 > 隐私和安全性 > 定位),Wi-Fi 是否已打开?",
+  "RuleNotUsedNearby": "附近的 Wi-Fi 已在设置中关闭",
+  "SettingsNearbyLabel": "在规则中使用附近的 Wi-Fi 网络",
+  "SettingsNearbyDesc": "让规则检查某个 Wi-Fi 网络是否在范围内,即使你通过网线或连接到其他网络(规则条件\"附近的 Wi-Fi\"以及受信任网络列表中的 nearby: 条目)。仅在有规则或条目使用时,才大约每分钟读取一次范围内的网络列表。",
+  "SettingsNearbyWarnLocation": "较新版本的 Windows 11 只有在定位打开时才向应用提供附近网络列表(设置 > 隐私和安全性 > 定位,包括\"允许桌面应用访问你的位置\")。定位关闭时,该条件永远无法检查。",
+  "SettingsNearbyWarnSpoof": "任何人都可以把热点命名为你家或办公室网络的名称,因此\"附近\"比路由器的 MAC 地址更弱。请与其他条件一起使用,不要把它作为信任某个网络的唯一理由。",
+  "SettingsNearbyWarnUnknown": "无法读取列表时(定位关闭、Wi-Fi 关闭、没有 Wi-Fi 适配器),该条件为未知:不做任何更改,受信任和不受信任的规则都不会执行。",
+  "SettingsNearbyProblem": "当前:{0}",
+  "SettingsTrustedNearbyHint": "打开附近的 Wi-Fi 后,nearby:OfficeWiFi 会在该 Wi-Fi 网络在范围内时信任此地点,即使使用网线。",
+  "TestAdvNearby": "附近的 Wi-Fi",
+  "TestAdvNearbyTip": "范围内的 Wi-Fi 名称,用逗号分隔。留空 = 范围内没有。",
+  "TestAdvNearbyUnknown": "未知"
 }

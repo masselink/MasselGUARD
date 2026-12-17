@@ -1362,5 +1362,20 @@
   "DnsSpeedAgain": "Testa di nuovo",
   "DnsEditTestTip": "Misura questo profilo come inserito sopra (non viene salvato nulla) e mostra il tempo di risposta.",
   "LogLevelDebug": "Debug",
-  "LogLevelHint": "Normale: azioni e problemi. Esteso: anche ciò che accade su tunnel, reti e automazione. Debug: anche dettagli tecnici (sistema, account, icone, ricerche)."
+  "LogLevelHint": "Normale: azioni e problemi. Esteso: anche ciò che accade su tunnel, reti e automazione. Debug: anche dettagli tecnici (sistema, account, icone, ricerche).",
+  "DiagNearby": "Wi-Fi nelle vicinanze",
+  "RuleMatchHintNearby": "Una rete Wi-Fi a portata, connessa o no, per esempio il Wi-Fi dell'ufficio mentre lavori alla scrivania via cavo. Controllata circa una volta al minuto. Se l'elenco delle reti vicine non può essere letto, la condizione è sconosciuta e la regola non cambia nulla.",
+  "RuleMatchValueNearby": "Nome Wi-Fi (SSID) a portata",
+  "RuleFetchNearbyUnknown": "Al momento non è possibile leggere l'elenco delle reti Wi-Fi vicine. La posizione è attiva in Windows (Impostazioni > Privacy e sicurezza > Posizione) e il Wi-Fi è acceso?",
+  "RuleNotUsedNearby": "il Wi-Fi nelle vicinanze è disattivato nelle impostazioni",
+  "SettingsNearbyLabel": "Reti Wi-Fi nelle vicinanze nelle regole",
+  "SettingsNearbyDesc": "Permette a una regola di verificare se una rete Wi-Fi è a portata, anche quando sei connesso via cavo o a un'altra rete (condizione di regola \"Wi-Fi nelle vicinanze\" e voci nearby: nell'elenco delle reti attendibili). L'elenco delle reti a portata viene letto circa una volta al minuto, solo finché una regola o una voce lo usa.",
+  "SettingsNearbyWarnLocation": "Le versioni recenti di Windows 11 danno alle app l'elenco delle reti vicine solo se la posizione è attiva (Impostazioni > Privacy e sicurezza > Posizione, incluso \"Consenti alle app desktop di accedere alla posizione\"). Con la posizione disattivata la condizione non può mai essere verificata.",
+  "SettingsNearbyWarnSpoof": "Chiunque può dare a un hotspot il nome della tua rete di casa o dell'ufficio, quindi \"nelle vicinanze\" è una prova più debole dell'indirizzo MAC del router. Usala insieme a un'altra condizione, non come unico motivo per considerare attendibile una rete.",
+  "SettingsNearbyWarnUnknown": "Se l'elenco non può essere letto (posizione disattivata, Wi-Fi spento, nessun adattatore Wi-Fi) la condizione è sconosciuta: non cambia nulla e non si applicano né le regole per reti attendibili né quelle per reti non attendibili.",
+  "SettingsNearbyProblem": "Adesso: {0}",
+  "SettingsTrustedNearbyHint": "Con Wi-Fi nelle vicinanze attivo, nearby:WiFiUfficio considera attendibile il luogo quando quella rete Wi-Fi è a portata, anche via cavo.",
+  "TestAdvNearby": "Wi-Fi nelle vicinanze",
+  "TestAdvNearbyTip": "Nomi Wi-Fi a portata, separati da virgole. Vuoto = nessuna a portata.",
+  "TestAdvNearbyUnknown": "sconosciuto"
 }

@@ -1362,5 +1362,20 @@
   "DnsSpeedAgain": "Opnieuw testen",
   "DnsEditTestTip": "Meet dit profiel zoals hierboven ingevuld (er wordt niets opgeslagen) en toont de reactietijd.",
   "LogLevelDebug": "Debug",
-  "LogLevelHint": "Normaal: acties en problemen. Uitgebreid: ook wat er gebeurt met tunnels, netwerken en automatisering. Debug: ook technische details (systeem, account, pictogrammen, opzoekingen)."
+  "LogLevelHint": "Normaal: acties en problemen. Uitgebreid: ook wat er gebeurt met tunnels, netwerken en automatisering. Debug: ook technische details (systeem, account, pictogrammen, opzoekingen).",
+  "DiagNearby": "Wifi in de buurt",
+  "RuleMatchHintNearby": "Een wifi-netwerk dat binnen bereik is, verbonden of niet, bijvoorbeeld de wifi van kantoor terwijl je aan je bureau via een kabel werkt. Wordt ongeveer eens per minuut gecontroleerd. Als de lijst met netwerken in de buurt niet te lezen is, is de voorwaarde onbekend en verandert de regel niets.",
+  "RuleMatchValueNearby": "Wifi-naam (SSID) binnen bereik",
+  "RuleFetchNearbyUnknown": "De lijst met wifi-netwerken in de buurt is nu niet te lezen. Staat Locatie aan in Windows (Instellingen > Privacy en beveiliging > Locatie), en staat de wifi aan?",
+  "RuleNotUsedNearby": "wifi in de buurt staat uit in Instellingen",
+  "SettingsNearbyLabel": "Wifi-netwerken in de buurt in regels",
+  "SettingsNearbyDesc": "Hiermee kan een regel controleren of een wifi-netwerk binnen bereik is, ook als je via een kabel of met een ander netwerk verbonden bent (regelvoorwaarde \"Wifi in de buurt\" en nearby:-items in de lijst met vertrouwde netwerken). De lijst met netwerken binnen bereik wordt ongeveer eens per minuut gelezen, alleen zolang een regel of vertrouwd item die gebruikt.",
+  "SettingsNearbyWarnLocation": "Recente versies van Windows 11 geven apps de lijst met netwerken in de buurt alleen als Locatie aan staat (Instellingen > Privacy en beveiliging > Locatie, ook \"Desktop-apps toegang geven tot je locatie\"). Met Locatie uit kan de voorwaarde nooit worden gecontroleerd.",
+  "SettingsNearbyWarnSpoof": "Iedereen kan een hotspot de naam van je thuis- of kantoornetwerk geven, dus \"in de buurt\" is zwakker bewijs dan het MAC-adres van de router. Gebruik het samen met een andere voorwaarde, niet als enige reden om een netwerk te vertrouwen.",
+  "SettingsNearbyWarnUnknown": "Als de lijst niet te lezen is (Locatie uit, wifi uit, geen wifi-adapter) is de voorwaarde onbekend: er verandert niets, en regels voor vertrouwde en niet-vertrouwde netwerken worden geen van beide uitgevoerd.",
+  "SettingsNearbyProblem": "Nu: {0}",
+  "SettingsTrustedNearbyHint": "Met Wifi in de buurt aan vertrouwt nearby:KantoorWiFi de plek zodra dat wifi-netwerk binnen bereik is, ook via een kabel.",
+  "TestAdvNearby": "Wifi in de buurt",
+  "TestAdvNearbyTip": "Wifi-namen binnen bereik, gescheiden door komma's. Leeg = geen binnen bereik.",
+  "TestAdvNearbyUnknown": "onbekend"
 }

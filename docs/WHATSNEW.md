@@ -49,6 +49,14 @@ You can now choose whether a tunnel reaches its server over **IPv4 or IPv6**, ha
 - The rules table shows **-** in the Action column for such a rule, and the Advanced test says it is skipped for the tunnel.
 - **A failed automatic connect is tried again** (#75): when a rule connects a tunnel and that fails (the server name cannot be looked up yet, a captive portal is in the way), MasselGUARD tries again after 5 s, 10 s, 20 s and so on, up to every 5 minutes, for as long as you stay on that network. A new automation decision, another network, Manual mode or connecting or disconnecting a tunnel yourself ends it. Before, it was not tried again until the network changed. The background service does the same while the window is closed.
 
+### Nearby Wi-Fi in rules (issue #86)
+- **New setting, off by default** (Settings > Automation): a rule condition **Nearby Wi-Fi** ("Wi-Fi network X is in range", connected or not) and `nearby:<name>` entries in the trusted list. Typical use: on a cable at your desk, treat the place as trusted when the office Wi-Fi is in range, which a cable alone cannot show.
+- The list of networks in range is read about once a minute, and only while a rule or trusted entry uses it. Only the names the rules ask about are kept.
+- **Needs Location:** recent Windows 11 only gives apps the list of nearby networks when Location is on. The setting says so, and the log and the setting show it when the list cannot be read.
+- **Unknown means no change:** when the list cannot be read (Location off, Wi-Fi radio off, no Wi-Fi adapter) the condition is unknown. A rule that depends on it, and the trusted/untrusted rules when a `nearby:` entry is the only one that could match, change nothing; lower rules and the default action are not used instead.
+- **Weaker proof than a router MAC:** anyone can name a hotspot after your network. Use it together with another condition. The setting warns about this.
+- Shown in Test rule, the Advanced test (with a field for the networks in range) and `MasselGUARDcli network status`. Not used by headless automation (the service cannot read the list) or while no network is connected.
+
 ### Command line
 - `disconnect` and `disconnect-all` report an error (exit code 1) when a tunnel cannot be stopped.
 - `connect` with config overrides now keeps the tunnel's split tunneling.

@@ -28,6 +28,9 @@ namespace MasselGUARD.Views
             KindBox.Items.Add(new ComboBoxItem { Content = Lang.T("DiagKindWifi"),  Tag = false });
             KindBox.Items.Add(new ComboBoxItem { Content = Lang.T("DiagKindWired"), Tag = true  });
             KindBox.SelectedIndex = 0;
+            // Nearby Wi-Fi (#86) is only asked for while the setting is on.
+            var nearbyVis = main.ConfigSvc.Config.NearbyWifiEnabled ? Visibility.Visible : Visibility.Collapsed;
+            NearbyLabel.Visibility = nearbyVis; NearbyRow.Visibility = nearbyVis;
         }
 
         private bool IsWired => (KindBox.SelectedItem as ComboBoxItem)?.Tag is true;
@@ -76,6 +79,8 @@ namespace MasselGUARD.Views
             AdapterNameBox.Text = a.AdapterName;
             AdapterDescBox.Text = a.AdapterDescription ?? "";
             AdapterMacBox.Text  = a.AdapterMac ?? "";
+            NearbyBox.Text      = a.NearbySsids == null ? "" : string.Join(", ", a.NearbySsids);
+            NearbyUnknownCheck.IsChecked = a.NearbySsids == null;
         }
 
         // ── Run the test ──────────────────────────────────────────────────────────────
@@ -99,7 +104,8 @@ namespace MasselGUARD.Views
 
             var net = RuleSimulator.Describe(IsWired, SsidBox.Text, OpenCheck.IsChecked == true,
                                              SuffixBox.Text, mac, subnets,
-                                             AdapterNameBox.Text, AdapterDescBox.Text, adMac);
+                                             AdapterNameBox.Text, AdapterDescBox.Text, adMac,
+                                             NearbyUnknownCheck.IsChecked == true ? null : NetworkMatcher.SplitAlternatives(NearbyBox.Text));
             var result = RuleSimulator.Run(_main.ConfigSvc.Config, net, DateTime.Now);
             Render(result);
         }

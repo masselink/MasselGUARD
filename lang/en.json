@@ -1362,5 +1362,20 @@
   "DnsSpeedAgain": "Test again",
   "DnsEditTestTip": "Times this profile as typed above (nothing is saved) and shows its response time.",
   "LogLevelDebug": "Debug",
-  "LogLevelHint": "Normal: actions and problems. Enhanced: also what happens on tunnels, networks and automation. Debug: also technical details (system, account, icons, lookups)."
+  "LogLevelHint": "Normal: actions and problems. Enhanced: also what happens on tunnels, networks and automation. Debug: also technical details (system, account, icons, lookups).",
+  "DiagNearby": "Nearby Wi-Fi",
+  "RuleMatchHintNearby": "A Wi-Fi network that is in range, connected or not, for example your office Wi-Fi while you sit at your desk on a cable. Checked about once a minute. When the list of nearby networks cannot be read the condition is unknown and the rule changes nothing.",
+  "RuleMatchValueNearby": "Wi-Fi name (SSID) in range",
+  "RuleFetchNearbyUnknown": "The list of nearby Wi-Fi networks cannot be read right now. Is Location turned on in Windows (Settings > Privacy & security > Location), and is the Wi-Fi radio on?",
+  "RuleNotUsedNearby": "nearby Wi-Fi is off in Settings",
+  "SettingsNearbyLabel": "Nearby Wi-Fi networks in rules",
+  "SettingsNearbyDesc": "Lets a rule check whether a Wi-Fi network is in range, even while you are connected by cable or to another network (rule condition \"Nearby Wi-Fi\" and nearby: entries in the trusted list). The list of networks in range is read about once a minute, only while a rule or trusted entry uses it.",
+  "SettingsNearbyWarnLocation": "Recent versions of Windows 11 only give apps the list of nearby networks when Location is on (Settings > Privacy & security > Location, including \"Let desktop apps access your location\"). With Location off the condition can never be checked.",
+  "SettingsNearbyWarnSpoof": "Anyone can name a hotspot after your home or office network, so \"nearby\" is weaker proof than the router's MAC address. Use it together with another condition, not as the only reason to trust a network.",
+  "SettingsNearbyWarnUnknown": "When the list cannot be read (Location off, Wi-Fi radio off, no Wi-Fi adapter) the condition is unknown: nothing changes, and neither trusted nor untrusted rules fire.",
+  "SettingsNearbyProblem": "Right now: {0}",
+  "SettingsTrustedNearbyHint": "With Nearby Wi-Fi turned on, nearby:OfficeWiFi trusts the place when that Wi-Fi network is in range, even on a cable.",
+  "TestAdvNearby": "Nearby Wi-Fi",
+  "TestAdvNearbyTip": "Wi-Fi names in range, separated by commas. Empty = none in range.",
+  "TestAdvNearbyUnknown": "unknown"
 }

@@ -1362,5 +1362,20 @@
   "DnsSpeedAgain": "Testuj ponownie",
   "DnsEditTestTip": "Mierzy ten profil tak, jak wpisano powyżej (nic nie jest zapisywane), i pokazuje czas odpowiedzi.",
   "LogLevelDebug": "Debugowanie",
-  "LogLevelHint": "Normalny: akcje i problemy. Rozszerzony: także to, co dzieje się z tunelami, sieciami i automatyzacją. Debugowanie: także szczegóły techniczne (system, konto, ikony, zapytania)."
+  "LogLevelHint": "Normalny: akcje i problemy. Rozszerzony: także to, co dzieje się z tunelami, sieciami i automatyzacją. Debugowanie: także szczegóły techniczne (system, konto, ikony, zapytania).",
+  "DiagNearby": "Wi-Fi w pobliżu",
+  "RuleMatchHintNearby": "Sieć Wi-Fi w zasięgu, połączona lub nie, na przykład Wi-Fi w biurze, gdy pracujesz przy biurku przez kabel. Sprawdzane mniej więcej raz na minutę. Gdy listy sieci w pobliżu nie da się odczytać, warunek jest nieznany i reguła niczego nie zmienia.",
+  "RuleMatchValueNearby": "Nazwa Wi-Fi (SSID) w zasięgu",
+  "RuleFetchNearbyUnknown": "Nie można teraz odczytać listy sieci Wi-Fi w pobliżu. Czy lokalizacja jest włączona w systemie Windows (Ustawienia > Prywatność i zabezpieczenia > Lokalizacja) i czy Wi-Fi jest włączone?",
+  "RuleNotUsedNearby": "Wi-Fi w pobliżu jest wyłączone w ustawieniach",
+  "SettingsNearbyLabel": "Sieci Wi-Fi w pobliżu w regułach",
+  "SettingsNearbyDesc": "Pozwala regule sprawdzić, czy sieć Wi-Fi jest w zasięgu, nawet gdy masz połączenie kablowe lub z inną siecią (warunek reguły \"Wi-Fi w pobliżu\" i wpisy nearby: na liście zaufanych sieci). Lista sieci w zasięgu jest odczytywana mniej więcej raz na minutę, tylko gdy używa jej reguła lub wpis.",
+  "SettingsNearbyWarnLocation": "Nowsze wersje systemu Windows 11 udostępniają aplikacjom listę sieci w pobliżu tylko przy włączonej lokalizacji (Ustawienia > Prywatność i zabezpieczenia > Lokalizacja, łącznie z \"Zezwalaj aplikacjom klasycznym na dostęp do lokalizacji\"). Przy wyłączonej lokalizacji warunku nie da się nigdy sprawdzić.",
+  "SettingsNearbyWarnSpoof": "Każdy może nazwać hotspot tak jak Twoją sieć domową lub biurową, więc \"w pobliżu\" to słabszy dowód niż adres MAC routera. Używaj go razem z innym warunkiem, a nie jako jedynego powodu, by ufać sieci.",
+  "SettingsNearbyWarnUnknown": "Gdy listy nie da się odczytać (lokalizacja wyłączona, Wi-Fi wyłączone, brak karty Wi-Fi), warunek jest nieznany: nic się nie zmienia i nie działają ani reguły dla sieci zaufanych, ani dla niezaufanych.",
+  "SettingsNearbyProblem": "Teraz: {0}",
+  "SettingsTrustedNearbyHint": "Przy włączonym Wi-Fi w pobliżu wpis nearby:WiFiBiuro ufa miejscu, gdy ta sieć Wi-Fi jest w zasięgu, nawet przez kabel.",
+  "TestAdvNearby": "Wi-Fi w pobliżu",
+  "TestAdvNearbyTip": "Nazwy Wi-Fi w zasięgu, oddzielone przecinkami. Puste = żadnej w zasięgu.",
+  "TestAdvNearbyUnknown": "nieznane"
 }

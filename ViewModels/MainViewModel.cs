@@ -155,7 +155,7 @@ namespace MasselGUARD.ViewModels
 
             // Status poll
             _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            _timer.Tick += (_, _) => { RefreshTunnelStatus(); CheckSchedules(); CheckDnsTemp(); CheckEndpoints(); CheckAutoConnectRetry(); StatusTick?.Invoke(); };
+            _timer.Tick += (_, _) => { RefreshTunnelStatus(); CheckSchedules(); CheckDnsTemp(); CheckEndpoints(); CheckAutoConnectRetry(); CheckNearby(); StatusTick?.Invoke(); };
             _timer.Start();
 
             // WiFi events are handled by MainWindow which calls InitialWifiCheck()
@@ -229,7 +229,64 @@ namespace MasselGUARD.ViewModels
                     ? (_wifi.CurrentSsid, _wifi.IsOpenNetwork)
                     : (null, false),
                 resolveGatewayMac: forceMac || NeedsGatewayMac(),
-                wifiOnly: _config.Config.SimpleWifiMode);
+                wifiOnly: _config.Config.SimpleWifiMode,
+                nearbySsids: ReadNearby());
+
+        // ── Nearby Wi-Fi (issue #86) ──────────────────────────────────────────
+        private string? _nearbyProblem;          // last reported scan problem (logged once per change)
+        private int     _nearbyTick;
+        private int     _nearbyBusy;             // 1 while a periodic capture runs off the UI thread
+
+        /// <summary>The nearby SSIDs that rules and trusted entries ask about, or null (unknown) when the setting is off,
+        /// nothing uses it, or the scan cannot run. A scan problem is logged once (Normal level) until it changes.</summary>
+        private IReadOnlyList<string>? ReadNearby()
+        {
+            var cfg = _config.Config;
+            var inUse = NetworkMatcher.NearbySsidsInUse(cfg);
+            if (!cfg.NearbyWifiEnabled || inUse.Count == 0) { _nearbyProblem = null; return null; }
+
+            var scan = _wifi.ScanNearby();
+            if (scan.Ssids == null)
+            {
+                if (scan.Problem != _nearbyProblem)
+                {
+                    _nearbyProblem = scan.Problem;
+                    _log.Warn($"Nearby Wi-Fi: {scan.Problem}. Rules and trusted entries that use nearby Wi-Fi " +
+                              "are unknown and change nothing until the list can be read.");
+                }
+                return null;
+            }
+            if (_nearbyProblem != null) { _nearbyProblem = null; _log.Info("Nearby Wi-Fi: the list of nearby networks can be read again."); }
+            return NetworkMatcher.FilterNearby(scan.Ssids, inUse);
+        }
+
+        /// <summary>The full list of Wi-Fi networks in range, for the rule dialog's Fetch button. Null when unknown.</summary>
+        public IReadOnlyList<string>? ScanAllNearby() => _wifi.ScanNearby().Ssids;
+
+        /// <summary>The last nearby-scan problem (null = none / not in use): shown under the setting.</summary>
+        public string? NearbyProblem => _nearbyProblem;
+
+        /// <summary>Called every second: once a minute, while nearby Wi-Fi is in use, re-read the networks in range off
+        /// the UI thread. Networks coming into or out of range raise no Windows network event, so without this a
+        /// nearby rule would only be re-checked at the next real network change.</summary>
+        private void CheckNearby()
+        {
+            if (++_nearbyTick % 60 != 0) return;
+            var cfg = _config.Config;
+            if (!cfg.NearbyWifiEnabled || NetworkMatcher.NearbySsidsInUse(cfg).Count == 0) return;
+            if (System.Threading.Interlocked.Exchange(ref _nearbyBusy, 1) == 1) return;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try
+                {
+                    NetworkSnapshot snap;
+                    lock (_captureLock) snap = CaptureNetwork();
+                    Application.Current?.Dispatcher.BeginInvoke(new Action(() => ApplyNetworkSnapshot(snap)));
+                }
+                catch (Exception ex) { _log.Debug($"Nearby Wi-Fi check failed: {ex.Message}"); }
+                finally { System.Threading.Interlocked.Exchange(ref _nearbyBusy, 0); }
+            });
+        }
 
         /// <summary>Snapshot for the settle path: when a MAC rule exists and a gateway MAC is still
         /// unresolved right after a link came up, retry at +1 s and +3 s before deciding (design 6.3).</summary>
