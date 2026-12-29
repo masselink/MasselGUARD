@@ -223,7 +223,7 @@
   "CapConnectConfirmTitle": "Osiągnięto limit danych",
   "CapConnectConfirmMsg": "Osiągnięto limit danych dla „{0}” ({1} z {2}). Połączyć mimo to i zignorować limit?",
   "TunnelScriptsHeader": "Skrypty",
-  "TunnelScriptsInfo": "Uruchom plik .bat lub .ps1 (albo osadź skrypt) przed lub po połączeniu lub rozłączeniu tunelu. Skrypty działają jako bieżący użytkownik. Kod wyjścia 0 = sukces.",
+  "TunnelScriptsInfo": "Uruchom plik .bat lub .ps1 (albo osadź skrypt) przed lub po połączeniu lub rozłączeniu tunelu. Z usługą w tle skrypty działają jako bieżący użytkownik, a bez niej jako administrator. Kod wyjścia 0 = sukces.",
   "TunnelScriptPreConnect": "Przed połączeniem",
   "TunnelScriptPostConnect": "Po połączeniu",
   "TunnelScriptPreDisconnect": "Przed rozłączeniem",

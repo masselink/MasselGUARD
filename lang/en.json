@@ -223,7 +223,7 @@
   "CapConnectConfirmTitle": "Data cap reached",
   "CapConnectConfirmMsg": "You have reached the data cap for \"{0}\" ({1} of {2}). Connect anyway and ignore the limit?",
   "TunnelScriptsHeader": "Scripts",
-  "TunnelScriptsInfo": "Run a .bat or .ps1 file (or embed a script inline) before or after a tunnel connects or disconnects. Scripts run as the current user. Exit code 0 = success.",
+  "TunnelScriptsInfo": "Run a .bat or .ps1 file (or embed a script inline) before or after a tunnel connects or disconnects. With the background service, scripts run as the current user; without it they run as administrator. Exit code 0 = success.",
   "TunnelScriptPreConnect": "Before connect",
   "TunnelScriptPostConnect": "After connect",
   "TunnelScriptPreDisconnect": "Before disconnect",

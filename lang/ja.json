@@ -220,7 +220,7 @@
   "CapConnectConfirmTitle": "データ上限に到達",
   "CapConnectConfirmMsg": "「{0}」のデータ上限に達しました（{2}中{1}）。上限を無視して接続しますか？",
   "TunnelScriptsHeader": "接続スクリプト",
-  "TunnelScriptsInfo": "トンネルの接続・切断前後に実行するスクリプトを指定します。",
+  "TunnelScriptsInfo": "トンネルの接続・切断前後に実行するスクリプトを指定します。バックグラウンドサービスを使用する場合、スクリプトは現在のユーザーとして実行され、使用しない場合は管理者として実行されます。",
   "TunnelScriptPreConnect": "接続前",
   "TunnelScriptPostConnect": "接続後",
   "TunnelScriptPreDisconnect": "切断前",

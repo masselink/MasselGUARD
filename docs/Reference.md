@@ -202,7 +202,7 @@ TunnelService.Connect(stored, cfg, source)
 
 **Tunnel names** (`Models/TunnelName`). The name the user typed is the only one stored. `TunnelName.Wire(name)` (spaces become `_`) is computed whenever Windows or `tunnel.dll` needs it: the staged `.conf` file name (`tunnel.dll` takes the tunnel name from it and accepts only `^[a-zA-Z0-9_=+.-]{1,32}$`), the service name, the adapter, the UAPI pipe and the kill-switch interface. The conversion is never reversed. `IsValid` applies the rule to the wire form (no space at either end); `Clashes` finds names that share a wire form.
 
-**Config validation** (`Cli/WireGuardConf.Validate`, selftest suite `WireGuardConf`, #80) strips `#` comments first (whole lines, also before `[Interface]`, and the end of a line), accepts search domains in `DNS` (`DNS = 10.0.0.1, corp.lan`) and refuses a private, public or preshared key that does not decode to 32 bytes.
+**Config validation** (`Cli/WireGuardConf.Validate`, selftest suite `WireGuardConf`, #80) strips `#` comments first (whole lines, also before `[Interface]`, and the end of a line), accepts search domains in `DNS` (`DNS = 10.0.0.1, corp.lan`) and refuses a private, public or preshared key that does not decode to 32 bytes. IPv4 addresses must be four decimal numbers without leading zeros (`TryParseIp`; .NET alone reads `10.0.0` as `10.0.0.0`).
 
 **Kill switch already blocking.** In mode Always (or with a kill switch left on), `IKillSwitchOps.AllowEndpoint` lets the server address out before `TunnelDll.Connect`, so a tunnel can connect through the block (section 12).
 

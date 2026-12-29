@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace MasselGUARD.Cli
@@ -340,7 +341,7 @@ namespace MasselGUARD.Cli
                 var slash = cidr.IndexOf('/');
                 if (slash < 0)
                 {
-                    if (!System.Net.IPAddress.TryParse(cidr, out _))
+                    if (!TryParseIp(cidr, out _))
                         return new ValidationError($"{fieldName}: '{cidr}' is not a valid IP address.");
                     continue;
                 }
@@ -348,7 +349,7 @@ namespace MasselGUARD.Cli
                 var ipPart     = cidr[..slash];
                 var prefixPart = cidr[(slash + 1)..];
 
-                if (!System.Net.IPAddress.TryParse(ipPart, out var ip))
+                if (!TryParseIp(ipPart, out var ip))
                 {
                     if (ipPart.Contains(':') && !ipPart.Contains("::"))
                     {
@@ -395,7 +396,7 @@ namespace MasselGUARD.Cli
             {
                 var addr = part.Trim();
                 if (string.IsNullOrEmpty(addr)) continue;
-                if (System.Net.IPAddress.TryParse(addr, out _)) continue;
+                if (TryParseIp(addr, out _)) continue;
                 if (IsDnsName(addr)) continue;
                 return new ValidationError(
                     $"{fieldName}: '{addr}' is not a valid IP address or search domain.",
@@ -404,8 +405,21 @@ namespace MasselGUARD.Cli
             return null;
         }
 
+        /// <summary>An IPv6 address, or an IPv4 address written in full: four decimal numbers without
+        /// leading zeros, as WireGuard wants it. .NET alone also takes short forms and reads "10.0.0" as
+        /// 10.0.0.0, which hides a typo (issue #80).</summary>
+        internal static bool TryParseIp(string s, out System.Net.IPAddress ip)
+        {
+            if (System.Net.IPAddress.TryParse(s, out ip!) &&
+                (ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || ip.ToString() == s))
+                return true;
+            ip = System.Net.IPAddress.None;
+            return false;
+        }
+
         /// <summary>A host or domain name: labels of letters, digits, '-' and '_' (1-63 chars, no
-        /// '-' at either end), separated by dots, at most 253 chars; one trailing dot allowed.</summary>
+        /// '-' at either end), separated by dots, at most 253 chars; one trailing dot allowed. The last
+        /// label is never only digits: that is a mistyped IPv4 address ("10.0.0"), not a name.</summary>
         internal static bool IsDnsName(string s)
         {
             if (s.EndsWith('.')) s = s[..^1];
@@ -418,7 +432,7 @@ namespace MasselGUARD.Cli
                     if (!(c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '-' or '_'))
                         return false;
             }
-            return true;
+            return !s[(s.LastIndexOf('.') + 1)..].All(char.IsAsciiDigit);
         }
 
         private static ValidationError? ValidateBase64Key(string fieldName, string value, int expectedBytes)
@@ -459,6 +473,10 @@ namespace MasselGUARD.Cli
             var host = value[..lastColon].Trim('[', ']');
             if (string.IsNullOrWhiteSpace(host))
                 return new ValidationError($"Endpoint '{value}' is missing the host part.");
+            if (host.All(c => char.IsAsciiDigit(c) || c == '.') && !TryParseIp(host, out _))
+                return new ValidationError(
+                    $"Endpoint '{value}' - '{host}' is not a valid IP address.",
+                    "An IPv4 address has four numbers, for example 192.0.2.1:51820.");
 
             return null;
         }
@@ -515,6 +533,16 @@ namespace MasselGUARD.Cli
             Bad("starts-with-peer",           "# x\n[Peer]\nPublicKey = " + Key + "\n", "[Interface]");
             Bad("commented-out-privatekey",   Conf().Replace($"PrivateKey = {Key}", $"# PrivateKey = {Key}"), "PrivateKey");
             Bad("address-bad",                Conf().Replace("Address = 10.0.0.2/32", "Address = 10.0.0.2/33"), "Address");
+            Bad("address-short",              Conf().Replace("Address = 10.0.0.2/32", "Address = 10.0.0/24"), "Address");
+            Bad("address-short-no-prefix",    Conf().Replace("Address = 10.0.0.2/32", "Address = 10.0.2"), "Address");
+            Bad("address-leading-zero",       Conf().Replace("Address = 10.0.0.2/32", "Address = 10.0.0.02/32"), "Address");
+            Ok ("address-ipv6",               Conf().Replace("Address = 10.0.0.2/32", "Address = 10.0.0.2/32, FD00:0:0::2/64"));
+            Bad("allowedips-short",           Conf().Replace("AllowedIPs = 0.0.0.0/0", "AllowedIPs = 192.168/16"), "AllowedIPs");
+            Bad("dns-short",                  Conf("DNS = 10.0.0\n"), "DNS");
+            Bad("dns-too-long",               Conf("DNS = 10.0.0.1.1\n"), "DNS");
+            Bad("endpoint-short",             Conf().Replace("Endpoint = vpn.example.com:51820", "Endpoint = 192.0.2:51820"), "Endpoint");
+            Ok ("endpoint-ipv4",              Conf().Replace("Endpoint = vpn.example.com:51820", "Endpoint = 192.0.2.1:51820"));
+            Ok ("endpoint-ipv6",              Conf().Replace("Endpoint = vpn.example.com:51820", "Endpoint = [2001:db8::1]:51820"));
             Bad("key-31-bytes",               Conf().Replace($"PublicKey = {Key}", $"PublicKey = {Key31}"), "31 bytes");
             Bad("key-short",                  Conf().Replace($"PublicKey = {Key}", "PublicKey = AAAA"), "expected 44");
             Bad("psk-31-bytes",               Conf(peer: $"PresharedKey = {Key31}\n"), "PresharedKey");
@@ -522,7 +550,7 @@ namespace MasselGUARD.Cli
             void Name(string n, bool want)
             { if (IsDnsName(n) == want) pass++; else { fail++; failures.Add($"IsDnsName('{n}'): got {!want}"); } }
             Name("corp.lan", true); Name("a", true); Name("x_y.example", true); Name("example.com.", true);
-            Name("", false); Name(".", false); Name("a..b", false); Name("bad-.lan", false); Name("sp ace", false);
+            Name("10.in-addr.arpa", true); Name("10.0.0", false); Name("10", false); Name("", false); Name(".", false); Name("a..b", false); Name("bad-.lan", false); Name("sp ace", false);
             Name(new string('a', 64) + ".lan", false);
 
             return (pass, fail, failures);

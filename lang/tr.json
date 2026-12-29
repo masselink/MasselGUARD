@@ -223,7 +223,7 @@
   "CapConnectConfirmTitle": "Veri limitine ulaşıldı",
   "CapConnectConfirmMsg": "«{0}» için veri limitine ulaştınız ({1} / {2}). Yine de bağlanıp limiti yoksaymak ister misiniz?",
   "TunnelScriptsHeader": "Komut dosyaları",
-  "TunnelScriptsInfo": "Bir tünel bağlanmadan veya bağlantısı kesilmeden önce ya da sonra bir .bat veya .ps1 dosyası çalıştırın (ya da satır içi komut dosyası gömün). Komut dosyaları geçerli kullanıcı olarak çalışır. Çıkış kodu 0 = başarılı.",
+  "TunnelScriptsInfo": "Bir tünel bağlanmadan veya bağlantısı kesilmeden önce ya da sonra bir .bat veya .ps1 dosyası çalıştırın (ya da satır içi komut dosyası gömün). Arka plan hizmetiyle komut dosyaları geçerli kullanıcı olarak, hizmet olmadan yönetici olarak çalışır. Çıkış kodu 0 = başarılı.",
   "TunnelScriptPreConnect": "Bağlanmadan önce",
   "TunnelScriptPostConnect": "Bağlandıktan sonra",
   "TunnelScriptPreDisconnect": "Bağlantı kesilmeden önce",

@@ -226,7 +226,7 @@
   "CapConnectConfirmTitle": "Límite de datos alcanzado",
   "CapConnectConfirmMsg": "Has alcanzado el límite de datos de \"{0}\" ({1} de {2}). ¿Conectar de todos modos e ignorar el límite?",
   "TunnelScriptsHeader": "Scripts",
-  "TunnelScriptsInfo": "Ejecute un archivo .bat o .ps1 (o incruste un script) antes o después de conectar/desconectar un túnel.",
+  "TunnelScriptsInfo": "Ejecute un archivo .bat o .ps1 (o incruste un script) antes o después de conectar/desconectar un túnel. Con el servicio en segundo plano, los scripts se ejecutan como el usuario actual; sin él, como administrador.",
   "TunnelScriptPreConnect": "Antes de conectar",
   "TunnelScriptPostConnect": "Después de conectar",
   "TunnelScriptPreDisconnect": "Antes de desconectar",

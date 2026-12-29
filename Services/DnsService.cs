@@ -34,6 +34,10 @@ namespace MasselGUARD.Services
         {
             public string? V4Static    { get; set; }
             public string? V6Static    { get; set; }
+            /// <summary>An override touched this family, so a restore must put it back. Null = saved by a
+            /// version that did not record it: treated as changed.</summary>
+            public bool?   V4Changed   { get; set; }
+            public bool?   V6Changed   { get; set; }
             public string  Alias       { get; set; } = "";
             public DateTime CapturedUtc { get; set; }
         }
@@ -66,6 +70,7 @@ namespace MasselGUARD.Services
         internal Func<string[], bool>?     NetshOverride      { get; init; }
         internal Func<Guid, string?>?      AliasOverride      { get; init; }
         internal Func<Guid, bool, string?>? StaticDnsOverride { get; init; }
+        internal Func<Guid, bool, bool>?    OnlyOtherFamilyOverride { get; init; }
 
         /// <summary>The interfaces that currently carry a MasselGUARD override.</summary>
         public IEnumerable<Guid> OverriddenGuids
@@ -113,7 +118,7 @@ namespace MasselGUARD.Services
             bool v6 = addressFamilies != "v4";
             lock (_lock)
             {
-                Snapshot(interfaceGuid, alias);
+                Snapshot(interfaceGuid, alias, v4, v6);
 
                 if (wantDoh)
                 {
@@ -126,9 +131,9 @@ namespace MasselGUARD.Services
                     RegisterDoh(profile.V6Secondary, profile.DohTemplate, profile.RequireEncryption);
                 }
 
-                bool ok = true;
-                if (v4) ok &= SetStatic(alias, "ipv4", profile.V4Primary, profile.V4Secondary);
-                if (v6) ok &= SetStatic(alias, "ipv6", profile.V6Primary, profile.V6Secondary);
+                bool ok = ChangeFamilies(interfaceGuid, v4, v6,
+                    (f, quiet) => f == "ipv4" ? SetStatic(alias, f, profile.V4Primary, profile.V4Secondary, quiet)
+                                              : SetStatic(alias, f, profile.V6Primary, profile.V6Secondary, quiet));
                 Flush();
                 if (ok) _log?.Info($"DNS: applied '{profile.Name}' to {alias} ({addressFamilies}{(wantDoh ? ", DoH" : "")}).");
                 else    _log?.Warn($"DNS: could not apply '{profile.Name}' to {alias} ({addressFamilies}{(wantDoh ? ", DoH" : "")}) (netsh error in the log).");
@@ -147,10 +152,8 @@ namespace MasselGUARD.Services
             bool v6 = addressFamilies != "v4";
             lock (_lock)
             {
-                Snapshot(interfaceGuid, alias);
-                bool ok = true;
-                if (v4) ok &= SetDhcp(alias, "ipv4");
-                if (v6) ok &= SetDhcp(alias, "ipv6");
+                Snapshot(interfaceGuid, alias, v4, v6);
+                bool ok = ChangeFamilies(interfaceGuid, v4, v6, (f, quiet) => SetDhcp(alias, f, quiet));
                 Flush();
                 if (ok) _log?.Info($"DNS: set {alias} to automatic (DHCP).");
                 else    _log?.Warn($"DNS: could not set {alias} to automatic (DHCP) (netsh error in the log).");
@@ -162,7 +165,9 @@ namespace MasselGUARD.Services
         /// A no-op (returns true) when nothing was overridden. When the restore fails (typically an
         /// unplugged USB or dock adapter that netsh cannot reach) the saved settings are KEPT, so
         /// <see cref="HasOverride"/> stays true and the next attempt (the adapter coming back, the
-        /// next start, the exit path) tries again (issue #77).</summary>
+        /// next start, the exit path) tries again (issue #77). Only the address families an override
+        /// changed are put back, and a family that is switched off on the adapter does not count as a
+        /// failure: netsh refuses it every time, so the saved settings would never be cleared.</summary>
         public bool Restore(Guid interfaceGuid)
         {
             lock (_lock)
@@ -171,8 +176,11 @@ namespace MasselGUARD.Services
                 if (!_state.TryGetValue(key, out var snap)) return true;
 
                 var alias = Alias(interfaceGuid) ?? snap.Alias;
-                bool ok = RestoreFamily(alias, "ipv4", snap.V4Static)
-                        & RestoreFamily(alias, "ipv6", snap.V6Static);
+                bool v4Off = OnlyOtherFamily(interfaceGuid, ipv6: false);
+                bool v6Off = OnlyOtherFamily(interfaceGuid, ipv6: true);
+                bool ok = true;
+                if (snap.V4Changed != false) ok &= RestoreFamily(alias, "ipv4", snap.V4Static, v4Off) || v4Off;
+                if (snap.V6Changed != false) ok &= RestoreFamily(alias, "ipv6", snap.V6Static, v6Off) || v6Off;
                 Flush();
                 if (!ok)
                 {
@@ -198,26 +206,71 @@ namespace MasselGUARD.Services
 
         // ── Snapshot ───────────────────────────────────────────────────────────────
 
-        private void Snapshot(Guid guid, string alias)
+        /// <summary>Saves the original DNS (once) and which families are about to change. Written BEFORE
+        /// the change, so a crash halfway still restores them.</summary>
+        private void Snapshot(Guid guid, string alias, bool v4, bool v6)
         {
             var key = Key(guid);
-            if (_state.ContainsKey(key)) return;   // keep the ORIGINAL - never overwrite with our own override
+            if (_state.TryGetValue(key, out var have))   // keep the ORIGINAL - never overwrite with our own override
+            {
+                bool more = (v4 && have.V4Changed == false) || (v6 && have.V6Changed == false);
+                if (v4) have.V4Changed = true;
+                if (v6) have.V6Changed = true;
+                if (more) Save();
+                return;
+            }
             _state[key] = new DnsSnapshot
             {
                 V4Static    = StaticDnsOverride != null ? StaticDnsOverride(guid, false) : ReadStaticNameServer(guid, ipv6: false),
                 V6Static    = StaticDnsOverride != null ? StaticDnsOverride(guid, true)  : ReadStaticNameServer(guid, ipv6: true),
+                V4Changed   = v4,
+                V6Changed   = v6,
                 Alias       = alias,
                 CapturedUtc = DateTime.UtcNow,
             };
             Save();
         }
 
-        private bool RestoreFamily(string alias, string family, string? staticList)
+        /// <summary>Runs <paramref name="change"/> (family, quiet) for the wanted families. A family that is
+        /// switched off on the adapter may fail; true when nothing else failed and at least one worked.</summary>
+        private bool ChangeFamilies(Guid guid, bool v4, bool v6, Func<string, bool, bool> change)
         {
-            if (string.IsNullOrWhiteSpace(staticList)) return SetDhcp(alias, family);
+            bool any = false, failed = false;
+            void Try(string family, bool ipv6)
+            {
+                bool off = OnlyOtherFamily(guid, ipv6);
+                if (change(family, off)) any = true;
+                else if (!off) failed = true;
+            }
+            if (v4) Try("ipv4", false);
+            if (v6) Try("ipv6", true);
+            return any && !failed;
+        }
+
+        /// <summary>True when the adapter is present and has only the OTHER address family (for example IPv6
+        /// unticked in the adapter's properties). False when it is missing or has neither: then nothing is
+        /// known, and a failure stays a failure.</summary>
+        private bool OnlyOtherFamily(Guid guid, bool ipv6)
+        {
+            if (OnlyOtherFamilyOverride != null) return OnlyOtherFamilyOverride(guid, ipv6);
+            try
+            {
+                var id = guid.ToString("B");
+                var ni = NetworkInterface.GetAllNetworkInterfaces()
+                    .FirstOrDefault(n => string.Equals(n.Id, id, StringComparison.OrdinalIgnoreCase));
+                if (ni == null) return false;
+                bool has4 = ni.Supports(NetworkInterfaceComponent.IPv4), has6 = ni.Supports(NetworkInterfaceComponent.IPv6);
+                return ipv6 ? has4 && !has6 : has6 && !has4;
+            }
+            catch { return false; }
+        }
+
+        private bool RestoreFamily(string alias, string family, string? staticList, bool quiet)
+        {
+            if (string.IsNullOrWhiteSpace(staticList)) return SetDhcp(alias, family, quiet);
             var parts = staticList.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
             return SetStatic(alias, family,
-                parts.ElementAtOrDefault(0) ?? "", parts.ElementAtOrDefault(1) ?? "");
+                parts.ElementAtOrDefault(0) ?? "", parts.ElementAtOrDefault(1) ?? "", quiet);
         }
 
         /// <summary>Reads the interface's *static* DNS from the registry. Empty/absent = the
@@ -238,12 +291,13 @@ namespace MasselGUARD.Services
 
         // ── netsh operations ─────────────────────────────────────────────────────
 
-        private bool SetStatic(string alias, string family, string primary, string secondary)
+        // quiet = a refusal by netsh is expected (the family is switched off on the adapter) and not logged.
+        private bool SetStatic(string alias, string family, string primary, string secondary, bool quiet)
         {
             if (string.IsNullOrWhiteSpace(primary))
-                return SetDhcp(alias, family);   // no server for this family → leave it on DHCP
+                return SetDhcp(alias, family, quiet);   // no server for this family → leave it on DHCP
 
-            bool ok = RunNetsh("interface", family, "set", "dnsservers",
+            bool ok = RunNetsh(quiet, "interface", family, "set", "dnsservers",
                                $"name={alias}", "static", primary.Trim(), "primary", "validate=no");
             if (ok && !string.IsNullOrWhiteSpace(secondary))
                 RunNetsh("interface", family, "add", "dnsservers",
@@ -251,8 +305,8 @@ namespace MasselGUARD.Services
             return ok;
         }
 
-        private bool SetDhcp(string alias, string family)
-            => RunNetsh("interface", family, "set", "dnsservers", $"name={alias}", "dhcp");
+        private bool SetDhcp(string alias, string family, bool quiet)
+            => RunNetsh(quiet, "interface", family, "set", "dnsservers", $"name={alias}", "dhcp");
 
         // ── DoH (DNS-over-HTTPS) ───────────────────────────────────────────────────
 
@@ -433,11 +487,50 @@ namespace MasselGUARD.Services
                 calls.Clear();
                 Check("restore-ok-true",       dns2.Restore(g));
                 Check("restore-ok-original",   calls.Any(c => c.Contains("ipv4") && c.Contains("static") && c.Contains("192.168.1.53")), string.Join(" | ", calls));
-                Check("restore-ok-v6-dhcp",    calls.Any(c => c.Contains("ipv6") && c.EndsWith("dhcp", StringComparison.Ordinal)), string.Join(" | ", calls));
+                Check("restore-ok-v6-untouched", !calls.Any(c => c.Contains("ipv6")), string.Join(" | ", calls));   // the override was v4 only
                 Check("restore-ok-forgotten",  !dns2.HasOverride(g) && dns2.OverrideCount == 0);
                 Check("restore-ok-file-gone",  !File.Exists(statePath));
                 Check("restore-ok-info",       LastIs(LogLevel.Info, "restored Dock Ethernet"), log.Entries.LastOrDefault()?.Message);
                 Check("restore-none-noop",     dns2.Restore(g));
+
+                // An adapter with IPv6 switched off: netsh refuses every IPv6 change.
+                DnsService MakeV4Only(bool known) => new DnsService(log, statePath)
+                {
+                    NetshOverride           = a => { calls.Add(string.Join(' ', a)); return netshWorks && a[1] != "ipv6"; },
+                    AliasOverride           = _ => "Dock Ethernet",
+                    StaticDnsOverride       = (_, v6) => v6 ? null : "192.168.1.53",
+                    OnlyOtherFamilyOverride = (_, v6) => known && v6,
+                };
+                var dns4 = MakeV4Only(known: true);
+                Check("v4only-apply-ok",         dns4.ApplyProfile(g, profile, "both") && LastIs(LogLevel.Info, "applied 'Quad9'"), log.Entries.LastOrDefault()?.Message);
+                Check("v4only-auto-ok",          dns4.SetAutomatic(g, "both"));
+                Check("v4only-apply-v6-fails",   !dns4.ApplyProfile(g, profile, "v6"));
+                Check("v4only-restore-forgotten", dns4.Restore(g) && !dns4.HasOverride(g) && !File.Exists(statePath));
+                dns4.ApplyProfile(g, profile, "both");
+                netshWorks = false;
+                Check("v4only-real-failure-kept", !dns4.Restore(g) && dns4.HasOverride(g));
+                netshWorks = true;
+                Check("v4only-then-restored",    dns4.Restore(g));
+
+                // The same refusal without knowing the family is off (adapter missing): still a failure.
+                var dnsU = MakeV4Only(known: false);
+                Check("unknown-family-fails",    !dnsU.ApplyProfile(g, profile, "both") && !dnsU.Restore(g) && dnsU.HasOverride(g));
+                File.Delete(statePath);
+
+                // Only the changed family is put back; a second override with more families adds to it.
+                var dns3 = Make();
+                dns3.ApplyProfile(g, profile, "v4");
+                calls.Clear();
+                Check("restore-v4-only-touches-v4", dns3.Restore(g) && calls.Count > 0 && calls.All(c => c.Contains("ipv4")), string.Join(" | ", calls));
+                dns3.ApplyProfile(g, profile, "v4");
+                dns3.ApplyProfile(g, profile, "both");
+                calls.Clear();
+                Check("restore-both-after-widening", Make().Restore(g) && calls.Any(c => c.Contains("ipv6")), string.Join(" | ", calls));
+
+                // Settings saved by an older version (no family record): both families are put back.
+                File.WriteAllText(statePath, "{\"" + Key(g) + "\":{\"V4Static\":\"192.168.1.53\",\"Alias\":\"Dock Ethernet\"}}");
+                calls.Clear();
+                Check("restore-old-state-both", Make().Restore(g) && calls.Any(c => c.Contains("ipv4")) && calls.Any(c => c.Contains("ipv6")), string.Join(" | ", calls));
             }
             catch (Exception ex) { Check("no-exception", false, ex.Message); }
             finally

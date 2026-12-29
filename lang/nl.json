@@ -226,7 +226,7 @@
   "CapConnectConfirmTitle": "Datalimiet bereikt",
   "CapConnectConfirmMsg": "Je hebt de datalimiet voor \"{0}\" bereikt ({1} van {2}). Toch verbinden en de limiet negeren?",
   "TunnelScriptsHeader": "Scripts",
-  "TunnelScriptsInfo": "Voer een .bat of .ps1 bestand uit (of sla de inhoud inline op) voor of na het verbinden/verbreken van een tunnel.",
+  "TunnelScriptsInfo": "Voer een .bat of .ps1 bestand uit (of sla de inhoud inline op) voor of na het verbinden/verbreken van een tunnel. Met de achtergrondservice draaien scripts als de huidige gebruiker, zonder die service als administrator.",
   "TunnelScriptPreConnect": "Voor verbinding",
   "TunnelScriptPostConnect": "Na verbinding",
   "TunnelScriptPreDisconnect": "Voor verbreking",

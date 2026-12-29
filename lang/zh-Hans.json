@@ -223,7 +223,7 @@
   "CapConnectConfirmTitle": "已达到数据上限",
   "CapConnectConfirmMsg": "你已达到“{0}”的数据上限（{1} / {2}）。仍要连接并忽略此上限吗？",
   "TunnelScriptsHeader": "脚本",
-  "TunnelScriptsInfo": "在隧道连接或断开之前或之后运行 .bat 或 .ps1 文件（或内嵌脚本）。脚本以当前用户身份运行。退出代码 0 = 成功。",
+  "TunnelScriptsInfo": "在隧道连接或断开之前或之后运行 .bat 或 .ps1 文件（或内嵌脚本）。使用后台服务时，脚本以当前用户身份运行；不使用时，以管理员身份运行。退出代码 0 = 成功。",
   "TunnelScriptPreConnect": "连接前",
   "TunnelScriptPostConnect": "连接后",
   "TunnelScriptPreDisconnect": "断开前",

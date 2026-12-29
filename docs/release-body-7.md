@@ -41,11 +41,11 @@ When a tunnel with a host name endpoint stops answering, for example after movin
 - **No administrator prompt at every start** when the background service is installed: the service refused users who were on its list.
 - **Mobile broadband (LTE/5G) counts as a network**, so "untrusted network" rules and the default action apply on mobile data (#82).
 - **A trusted router MAC no longer carries over** to the next network with the same router address (#74).
-- **DNS on an unplugged adapter is restored when it comes back** instead of being forgotten; failed DNS changes are logged as warnings (#77).
+- **DNS on an unplugged adapter is restored when it comes back** instead of being forgotten; failed DNS changes are logged as warnings, and an adapter without IPv6 is handled correctly (#77).
 - **Split tunneling applies to every peer** of a multi-peer config, not only the first (#83).
 - **A damaged settings file is no longer replaced without asking** (#79): MasselGUARD keeps a copy and asks whether to quit or start with defaults; settings are written safely, so a crash cannot leave half a file.
 - **Overnight schedules use the right day after midnight** (#81): a Monday to Friday 22:00-06:00 rule now runs on Saturday morning, not on Monday morning.
-- **More WireGuard configs are accepted** (#80): comments at the end of a line and before `[Interface]`, and search domains in `DNS`. Keys of the wrong length are refused with a clear message.
+- **More WireGuard configs are accepted** (#80): comments at the end of a line and before `[Interface]`, and search domains in `DNS`. Keys of the wrong length and incomplete IPv4 addresses (`10.0.0`) are refused with a clear message.
 - **A theme can no longer freeze the app** with a broken DNS badge path (#78).
 
 **Automation**

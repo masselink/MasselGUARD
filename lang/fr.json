@@ -226,7 +226,7 @@
   "CapConnectConfirmTitle": "Limite de données atteinte",
   "CapConnectConfirmMsg": "Vous avez atteint la limite de données pour « {0} » ({1} sur {2}). Se connecter quand même et ignorer la limite ?",
   "TunnelScriptsHeader": "Scripts",
-  "TunnelScriptsInfo": "Exécutez un fichier .bat ou .ps1 (ou intégrez un script) avant ou après la connexion/déconnexion d'un tunnel.",
+  "TunnelScriptsInfo": "Exécutez un fichier .bat ou .ps1 (ou intégrez un script) avant ou après la connexion/déconnexion d'un tunnel. Avec le service en arrière-plan, les scripts s'exécutent en tant qu'utilisateur actuel ; sans lui, en tant qu'administrateur.",
   "TunnelScriptPreConnect": "Avant connexion",
   "TunnelScriptPostConnect": "Après connexion",
   "TunnelScriptPreDisconnect": "Avant déconnexion",
