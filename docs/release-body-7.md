@@ -38,6 +38,7 @@ When a tunnel with a host name endpoint stops answering, for example after movin
 - How to report a security problem privately: [SECURITY.md](SECURITY.md) (#69).
 
 **Other fixes**
+- **No administrator prompt at every start** when the background service is installed: the service refused users who were on its list.
 - **Mobile broadband (LTE/5G) counts as a network**, so "untrusted network" rules and the default action apply on mobile data (#82).
 - **A trusted router MAC no longer carries over** to the next network with the same router address (#74).
 - **DNS on an unplugged adapter is restored when it comes back** instead of being forgotten; failed DNS changes are logged as warnings (#77).

@@ -295,7 +295,24 @@ namespace MasselGUARD.Services
                 }
             }
             catch (Exception ex) { fails.Add("secure folders threw: " + ex.Message); }
-            finally { try { Directory.Delete(temp, true); } catch { } }
+            finally
+            {
+                // Unelevated, Ensure left a folder that only SYSTEM and administrators can open: as its owner we may give
+                // ourselves access again, otherwise the delete fails and an empty folder stays in %TEMP%.
+                try
+                {
+                    var locked = new DirectoryInfo(Path.Combine(temp, "data"));
+                    if (locked.Exists)
+                    {
+                        var acl = new DirectorySecurity();
+                        acl.AddAccessRule(new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.FullControl, AccessControlType.Allow));
+                        locked.SetAccessControl(acl);
+                    }
+                }
+                catch { }
+                try { Directory.Delete(temp, true); } catch { }
+            }
+            Check(!Directory.Exists(temp), "selftest: the temporary folder is gone afterwards");
             return (pass, fails.Count, fails);
         }
 

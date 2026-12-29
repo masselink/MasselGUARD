@@ -438,17 +438,21 @@ namespace MasselGUARD.Services
             catch { return new List<string>(); }
         }
 
-        /// <summary>Production check, run inside RunAsClient (the thread carries the caller's token). Null = refused.</summary>
+        /// <summary>WHO is calling: run inside RunAsClient (the thread carries the caller's token). Null = anonymous or guest.
+        /// Says nothing about being allowed, see <see cref="Admit"/>.</summary>
         public static RpcCaller? CallerInfo()
         {
             using var id = WindowsIdentity.GetCurrent();
             if (id.IsAnonymous || id.IsGuest) return null;
-            var sid = id.User?.Value ?? "";
-            if (new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator)) return new RpcCaller(sid, true);
-            return SidAllowed(sid, LoadAllowed()) ? new RpcCaller(sid, false) : null;
+            return new RpcCaller(id.User?.Value ?? "", new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator));
         }
 
-        public static bool IsCallerAllowed() => CallerInfo() != null;
+        /// <summary>MAY the caller call: administrators, else the accounts on the list. Null = refused. Must run as the service
+        /// itself, NOT inside RunAsClient: only SYSTEM and administrators can read the list, so read with the caller's token it
+        /// was always empty and every unelevated user was refused (a UAC prompt at each start).</summary>
+        public static RpcCaller? Admit(RpcCaller? caller, Func<IEnumerable<string>> loadAllowed) =>
+            caller == null ? null
+            : caller.IsAdmin || SidAllowed(caller.Sid, loadAllowed()) ? caller : null;
     }
 
     public sealed class RpcServer : IDisposable
@@ -456,17 +460,26 @@ namespace MasselGUARD.Services
         public const string PipeName = "MasselGUARD.Service";
 
         private readonly RpcDispatcher _dispatcher;
-        private readonly Func<RpcCaller?> _authorize;   // evaluated on a thread impersonating the client
+        private readonly Func<RpcCaller?> _identify;            // evaluated on a thread impersonating the client
+        private readonly Func<RpcCaller?, RpcCaller?> _admit;   // evaluated afterwards, as the service itself
         private readonly string _pipeName;
         private readonly CancellationTokenSource _cts = new();
         private readonly Action<string>? _log;
 
         public RpcServer(RpcDispatcher dispatcher, Func<bool>? authorize = null, string pipeName = PipeName, Action<string>? log = null,
-                         Func<RpcCaller?>? authorizeCaller = null)
+                         Func<IEnumerable<string>>? loadAllowed = null)
         {
             _dispatcher = dispatcher; _pipeName = pipeName; _log = log;
-            _authorize = authorizeCaller
-                         ?? (authorize != null ? () => authorize() ? new RpcCaller("", true) : null : RpcAuth.CallerInfo);
+            if (authorize != null)   // selftest: a fixed answer instead of the real check
+            {
+                _identify = () => authorize() ? new RpcCaller("", true) : null;
+                _admit    = c => c;
+            }
+            else
+            {
+                _identify = RpcAuth.CallerInfo;
+                _admit    = c => RpcAuth.Admit(c, loadAllowed ?? (() => RpcAuth.LoadAllowed()));
+            }
         }
 
         public void Start() => Task.Run(Loop);
@@ -514,7 +527,7 @@ namespace MasselGUARD.Services
                     var line = await RpcWire.ReadLineAsync(pipe, RpcValidator.MaxLineBytes, timeout.Token).ConfigureAwait(false);
 
                     RpcCaller? caller = null;
-                    try { pipe.RunAsClient(() => { caller = _authorize(); }); } catch { caller = null; }
+                    try { pipe.RunAsClient(() => { caller = _identify(); }); caller = _admit(caller); } catch { caller = null; }
 
                     if (caller == null) { reply = RpcResponse.Fail("access denied"); _log?.Invoke("RPC: caller rejected"); }
                     else if (string.IsNullOrWhiteSpace(line)) reply = RpcResponse.Fail("empty request");
@@ -767,6 +780,10 @@ namespace MasselGUARD.Services
             // auth
             Check(RpcAuth.SidAllowed("S-1-5-21-1", new[] { "S-1-5-21-1", "S-1-5-21-2" }), "auth: listed sid allowed");
             Check(!RpcAuth.SidAllowed("S-1-5-21-3", new[] { "S-1-5-21-1" }) && !RpcAuth.SidAllowed(null, new[] { "S-1-5-21-1" }), "auth: unlisted/null denied");
+            var user = new RpcCaller("S-1-5-21-1", false);
+            Check(RpcAuth.Admit(user, () => new[] { "S-1-5-21-1" }) == user && RpcAuth.Admit(user, () => new[] { "S-1-5-21-2" }) == null, "auth: only a listed user is admitted");
+            Check(RpcAuth.Admit(null, () => new[] { "" }) == null && RpcAuth.Admit(new RpcCaller("", false), () => new[] { "" }) == null, "auth: no identity is never admitted");
+            Check(RpcAuth.Admit(new RpcCaller("S-1-5-21-3", true), () => new string[0]) != null, "auth: an administrator needs no list");
             Check(RpcAuth.LoadAllowed(Path.Combine(Path.GetTempPath(), "mg-no-such-file-" + System.Guid.NewGuid())).Count == 0, "auth: missing file = nobody");
 
             // dispatcher against the fake
@@ -1056,6 +1073,30 @@ namespace MasselGUARD.Services
                     using (var me = WindowsIdentity.GetCurrent())
                         expect = new WindowsPrincipal(me).IsInRole(WindowsBuiltInRole.Administrator) || RpcAuth.SidAllowed(me.User?.Value, RpcAuth.LoadAllowed());
                     Check(new RpcOps(pipe4, f5).IsAvailable() == expect, "pipe: real caller check matches admin/allowed-list rule");
+                }
+
+                // The allowed list is read as the service, never with the caller's token (which cannot read the real file).
+                string mySid; bool admin;
+                using (var me = WindowsIdentity.GetCurrent())
+                { mySid = me.User?.Value ?? ""; admin = new WindowsPrincipal(me).IsInRole(WindowsBuiltInRole.Administrator); }
+                foreach (var listed in new[] { true, false })
+                {
+                    var pipe5 = "MasselGUARD.SelfTest.Rpc." + System.Guid.NewGuid().ToString("N");
+                    bool impersonated = false; int reads = 0;
+                    IEnumerable<string> Load()
+                    {
+                        reads++;
+                        using (var t = WindowsIdentity.GetCurrent(ifImpersonating: true)) if (t != null) impersonated = true;
+                        return listed ? new[] { mySid } : System.Array.Empty<string>();
+                    }
+                    var f6 = new FakeOps();
+                    using (var srv = new RpcServer(new RpcDispatcher(f6, f6, f6, (n, c) => ("", null)), null, pipe5, loadAllowed: Load))
+                    {
+                        srv.Start();
+                        bool ok = new RpcOps(pipe5, f6).IsAvailable();
+                        if (listed) Check(ok && !impersonated && (admin || reads > 0), "pipe: a listed user is let in, the list read as the service");
+                        else        Check(ok == admin, "pipe: an unlisted user is refused unless administrator");
+                    }
                 }
             }
             catch (Exception ex) { fails.Add("pipe identity/auth threw: " + ex.Message); }

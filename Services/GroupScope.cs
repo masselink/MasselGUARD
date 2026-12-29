@@ -6,6 +6,68 @@ using MasselGUARD.Models;
 namespace MasselGUARD.Services
 {
     /// <summary>
+    /// Which tunnels the schedule rules brought up, and what each minute's schedule decision means for them. PURE.
+    /// With automation per group (#85) schedules of different groups overlap: a schedule of another group taking over says
+    /// nothing about the earlier tunnel, so every tunnel is followed until its OWN window ends; then its group is
+    /// disconnected, which also ends a retry of a failed connect. With the setting off there is one scope and one tunnel.
+    /// </summary>
+    public sealed class ScheduleTracker
+    {
+        private readonly List<string> _driven = new();   // brought up by a schedule, window not seen ending yet
+        private string? _current;                        // tunnel of the last schedule decision
+
+        /// <summary>The decisions to apply this minute, in order. <paramref name="r"/> is
+        /// <see cref="RuleEngine.EvaluateSchedules"/> for <paramref name="now"/>.</summary>
+        public List<RuleEngine.RuleResult> Decide(AppConfig cfg, DateTime now, RuleEngine.RuleResult r)
+        {
+            var todo = new List<RuleEngine.RuleResult>();
+            bool none = r.Action == RuleEngine.ActionKind.None;
+
+            // The decision itself deals with the tunnels in its own scope.
+            if (r.Action == RuleEngine.ActionKind.Activate)
+                _driven.RemoveAll(d => GroupScope.SameGroup(cfg, d, r.TunnelName));
+            else if (r.Action == RuleEngine.ActionKind.Disconnect)
+                _driven.RemoveAll(d => GroupScope.InDisconnectScope(cfg, r.DisconnectGroup, d));
+
+            // The others: stop those whose own window is over (all of them when no schedule is open).
+            if (!cfg.GroupAutomation)
+            {
+                if (none && _driven.Count > 0) todo.Add(Ended(cfg, null));
+                _driven.Clear();
+            }
+            else
+            {
+                var over = _driven.Where(d => none || !WindowOpen(cfg, d, now)).ToList();
+                _driven.RemoveAll(over.Contains);
+                foreach (var g in over.Where(d => cfg.Tunnels.Any(t => Same(t.Name, d)))   // a deleted tunnel has no group to stop
+                                      .Select(d => GroupScope.GroupOf(cfg, d)).Distinct(StringComparer.OrdinalIgnoreCase))
+                    todo.Add(Ended(cfg, g));
+            }
+
+            if (r.Action == RuleEngine.ActionKind.Activate)
+            {
+                _driven.Add(r.TunnelName!);
+                if (!Same(_current, r.TunnelName)) todo.Add(r);
+                _current = r.TunnelName;
+            }
+            else
+            {
+                _current = null;
+                if (!none) todo.Add(r);
+            }
+            return todo;
+        }
+
+        private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+        private static bool WindowOpen(AppConfig cfg, string tunnel, DateTime now) =>
+            cfg.Rules.Any(x => x.Enabled && x.Kind == "schedule" && Same(x.Tunnel, tunnel) && RuleEngine.IsWithinSchedule(x, now));
+
+        private static RuleEngine.RuleResult Ended(AppConfig cfg, string? scope) =>
+            new(RuleEngine.ActionKind.Disconnect, null, "Schedule window ended" + GroupScope.ScopeSuffix(cfg, scope), null, scope);
+    }
+
+    /// <summary>
     /// Issue #85: automation per tunnel group. PURE (no I/O), CLI-shared and self-tested; used by the window
     /// (<c>MainViewModel.ApplyRuleResult</c>) and the service's headless planner, so both stop the same tunnels.
     ///
@@ -190,6 +252,29 @@ namespace MasselGUARD.Services
             Check("rename-moves-tunnels", moved == 2 && GroupOf(ren, "Office") == "Job" && GroupOf(ren, "Lab") == "Job");
             Check("rename-moves-marks",   ren.ManualGroups[0] == "Job" && rr.DisconnectGroup == "Job" && rAll.DisconnectGroup == null && ren.DefaultGroup == "Job");
             Check("rename-noop",          RenameGroup(ren, "Job", "Job") == 0 && RenameGroup(ren, "", "X") == 0);
+
+            // Schedules of different groups that overlap: each tunnel is stopped when its own window ends.
+            string Run(bool perGroup, params (string tunnel, int from, int to)[] windows)
+            {
+                var c = Cfg(perGroup); var engine = new RuleEngine(); var tracker = new ScheduleTracker(); var steps = new List<string>();
+                foreach (var (tunnel, from, to) in windows)
+                    c.Rules.Add(new TunnelRule { Kind = "schedule", Tunnel = tunnel, Days = new(), StartTime = $"10:{from:00}", EndTime = $"10:{to:00}" });
+                for (int m = 0; m <= 9; m++)
+                {
+                    var at = new DateTime(2026, 12, 29, 10, m, 0);
+                    foreach (var d in tracker.Decide(c, at, engine.EvaluateSchedules(c, at)))
+                        steps.Add(m + (d.Action == RuleEngine.ActionKind.Activate ? "+" + d.TunnelName
+                                     : d.TunnelName == null && d.Reason.StartsWith("Schedule window ended") ? "-" + (d.DisconnectGroup ?? "all") : "x"));
+                }
+                return string.Join(" ", steps);
+            }
+            Check("schedule-single",            Run(true, ("NAS", 2, 4)) == "2+NAS 4-Home");
+            Check("schedule-single-off",        Run(false, ("NAS", 2, 4)) == "2+NAS 4-all");
+            Check("schedule-other-group-takes-over", Run(true, ("NAS", 2, 3), ("Office", 1, 5)) == "1+Office 2+NAS 3-Home 3+Office 5-Work");
+            Check("schedule-ends-behind-another",    Run(true, ("NAS", 2, 6), ("Office", 1, 4)) == "1+Office 2+NAS 4-Work 6-Home");
+            Check("schedule-same-group",        Run(true, ("Lab", 2, 3), ("Office", 1, 5)) == "1+Office 2+Lab 3+Office 5-Work");
+            Check("schedule-overlap-off",       Run(false, ("NAS", 2, 3), ("Office", 1, 5)) == "1+Office 2+NAS 3+Office 5-all");
+            Check("schedule-both-end-together", Run(true, ("NAS", 2, 5), ("Office", 1, 5)) == "1+Office 2+NAS 5-Work 5-Home");
 
             // The engine carries a rule's disconnect scope into the result.
             var eng = Cfg(true);

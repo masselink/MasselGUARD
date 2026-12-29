@@ -1937,7 +1937,7 @@ namespace MasselGUARD.ViewModels
 
         // ── Schedule (time-based rules) ───────────────────────────────────────
 
-        private string? _scheduleActiveTunnel;
+        private readonly ScheduleTracker _schedules = new();
         private int     _lastScheduleMinute = -1;
 
         /// <summary>
@@ -1954,36 +1954,9 @@ namespace MasselGUARD.ViewModels
 
             if (_config.Config.ManualMode) return;
 
-            var r = _rules.EvaluateSchedules(_config.Config, now);
-
-            switch (r.Action)
-            {
-                case RuleEngine.ActionKind.Activate:
-                    if (!string.Equals(_scheduleActiveTunnel, r.TunnelName,
-                            StringComparison.OrdinalIgnoreCase))
-                    {
-                        _scheduleActiveTunnel = r.TunnelName;
-                        ApplyRuleResult(r);
-                    }
-                    break;
-
-                case RuleEngine.ActionKind.Disconnect:
-                    _scheduleActiveTunnel = null;
-                    ApplyRuleResult(r);
-                    break;
-
-                default: // None - no schedule window currently open
-                    if (_scheduleActiveTunnel != null)
-                    {
-                        // With automation per group (#85) only the group of the tunnel the schedule brought up.
-                        var cfg = _config.Config;
-                        string? scope = cfg.GroupAutomation ? GroupScope.GroupOf(cfg, _scheduleActiveTunnel) : null;
-                        _scheduleActiveTunnel = null;
-                        ApplyRuleResult(new RuleEngine.RuleResult(
-                            RuleEngine.ActionKind.Disconnect, null, "Schedule window ended" + GroupScope.ScopeSuffix(cfg, scope), null, scope));
-                    }
-                    break;
-            }
+            // Follows every tunnel a schedule brought up until its own window ends (per group with #85).
+            foreach (var d in _schedules.Decide(_config.Config, now, _rules.EvaluateSchedules(_config.Config, now)))
+                ApplyRuleResult(d);
         }
 
         // ── Log ───────────────────────────────────────────────────────────────
