@@ -16,7 +16,7 @@ The version in the code and the release tag must be the same version, or the app
 ## 2. Texts
 
 - `docs/WHATSNEW.md`: a new `## vN - <Codename>` entry on top. **Keep this file name and folder**: the app downloads it from the `main` branch for Settings > About > What's New, and older versions do so too. When the file gets long, remove the oldest entries: GitHub Releases keeps their notes.
-- `docs/release-body-N.md`: the text for the GitHub release. Delete it once the release is published, because GitHub keeps the text.
+- `docs/release-body-N.md`: the text for the GitHub release, and nothing else, so that the whole file can be pasted. Delete it once the release is published, because GitHub keeps the text.
 - Bring `docs/MANUAL.md`, `docs/CLIManual.md` and the README up to date.
 
 ## 3. Checks
@@ -47,14 +47,17 @@ A test build published as a **pre-release** stays hidden from the in-app updater
 
 ## 6. Current state (2026-12-30)
 
-- **7 - Dual-stack Dolphin** is ready on `dev` and `main` and not released yet. The version in the code is `7`, the tag will be `7.0`, the release text is [`docs/release-body-7.md`](release-body-7.md). It has the fixes and features of issues #68-#87.
-- **6 - Mending Meerkat** is the released version (tag `6.0`, 2026-11-26).
+- **7 - Dual-stack Dolphin** is the released version (tag `7.0`, 2026-12-30, [release page](https://github.com/masselink/MasselGUARD/releases/tag/7.0)). It has the fixes and features of issues #68-#87.
+- **6 - Mending Meerkat** is the version before it (tag `6.0`, 2026-11-26). There is no work on a next version yet.
 - **Passed on Windows for 7** (2026-12-29 and 30): the self-test with and without administrator rights, script approval (#70), the update test (#71), kill switch mode Always and the retry of a failed connect (#75), DNS-only rules (#76), a damaged `config.json` (#79), the public IP condition (#87), most of automation per tunnel group (#85), and no administrator prompt at start with the background service.
 - **Tested using emulation, not on real hardware:** #77 (unplugged adapter), #82 (mobile broadband) and #86 (nearby Wi-Fi). The release notes say so. The owner has no Wi-Fi or mobile broadband hardware.
 
 ## 7. Still to test
 
 ### New in 7
+
+7.0 was released with these still open. A failure here goes into the next version.
+
 - **Re-check the server address (7), switching still untested:** seen working on arm64 without the background service (2026-12-08): the running tunnel can be read (`MasselGUARDcli info <name>` shows the peer), it stays up while being read, and a server that did not answer was noticed after about a minute, with the tunnel and kill switch left in place and the new lookup failing as documented. **Still to do:** make the address in use stop working with a name that has two addresses: the log must say `No reply from ... now trying ...` and traffic must come back. Also with the kill switch on (including whether a new name lookup works in a split tunnel), with the background service, and on x64.
 - **Endpoint IP version (7):** **Prefer IPv6** and **IPv6 only** against a dual-stack server, globally and per tunnel, with and without the background service; **IPv6 only** without IPv6 must refuse with the message in the Normal log.
 - **Kill switch tunnel traffic (7), real firewall:** with the tunnel up and the kill switch on, ping through it must keep answering, and an enabled `MasselGUARD_KS_Allow_WG_<name>` rule must exist (it was never created before 7).
