@@ -9,7 +9,7 @@ From 5 on a release is a single number (5, 6, 7...). `N` below is that number.
 - `UpdateChecker.cs`: `CurrentVersion` = `N` **and** a line for `N` in `_codenames`.
 - `BUILD.bat`: `VERSION` = `N` **and** `CODENAME`. The build adds `.0` for the assembly version and a build stamp.
 - `MasselGUARD.csproj` and `MasselGUARDcli/MasselGUARDcli.csproj`: `Version` and `InformationalVersion` = `N`, `AssemblyVersion` and `FileVersion` = `N.0.0.0`.
-- The version line in `CLAUDE.md`, `docs/CLIManual.md` and `docs/Reference.md`.
+- The version line in `CLAUDE.md`, `docs/MANUAL.md`, `docs/CLIManual.md` and `docs/Reference.md`.
 
 The version in the code and the release tag must be the same version, or the app keeps offering the same update. `UpdateChecker.ParseVersion` reads `7`, `7.0` and `7.0.0` as the same.
 
