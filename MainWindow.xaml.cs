@@ -3128,7 +3128,7 @@ namespace MasselGUARD
         /// (<c>EnableTunnels</c>/<c>EnableDns</c>) and the log-collapse state (<c>_logPanelVisible</c>).
         /// Left column = Tunnels (rows 0-2) over WiFi rules (rows 3-5); right column = DNS profiles
         /// (rows 0-2, aligned row-for-row with Tunnels) over the Activity log (rows 3-5). See
-        /// docs/FeatureModules-Design.md.
+        /// docs/dev/Reference.md section 47.
         /// </summary>
         private void UpdateContentLayout()
         {
@@ -4926,7 +4926,7 @@ namespace MasselGUARD
             DoInstall(installDir);
         }
 
-        // ── MasselGUARD service (docs/ServiceBackend-Design.md) ──────────────────
+        // ── MasselGUARD service (docs/dev/ServiceBackend-Design.md) ──────────────────
 
         /// <summary>Set by the "Install service" button when MasselGUARD is not installed yet: the
         /// normal install then sets the service up too, without asking a second time.</summary>

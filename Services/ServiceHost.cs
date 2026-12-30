@@ -10,7 +10,7 @@ namespace MasselGUARD.Services
     /// <summary>
     /// The privileged back-end as a Windows service (<c>MasselGUARD.exe /svc</c>, LocalSystem). It runs the
     /// RPC server of <see cref="PrivilegedRpc"/> over the real tunnel / DNS / kill-switch implementations
-    /// and nothing else: no UI, no rules, no config. See <c>docs/ServiceBackend-Design.md</c>.
+    /// and nothing else: no UI, no rules, no config. See <c>docs/dev/ServiceBackend-Design.md</c>.
     /// GUI-side only (the CLI does not host the service).
     /// </summary>
     public sealed class ServiceHost : ServiceBase

@@ -1,6 +1,6 @@
 # DNS Automation - Design (feature-dns-automation)
 
-**Status:** design (no feature code yet). Branch: `feature-dns-automation`. Target: a future 4.x (post-4.1.0 "Layered Lynx"), codename TBD. This document is authoritative; keep it in sync as code lands (mark steps ✅ like `SplitTunneling-Design.md`).
+**Status:** implemented, shipped in 4.2.0 and extended since (wired networks in 4.6.0, see [`NetworkIdentity-Design.md`](NetworkIdentity-Design.md)). Kept for the reasoning; the current behaviour is described in `CLAUDE.md` and [`Reference.md`](Reference.md#44-dns-automation).
 
 **Headline:** rule-driven **resolver policy** - "on Wi-Fi X, use DNS server Y (optionally encrypted / DoH)" - that works **independently of tunnels**, including when no tunnel is active. Chosen model: **C (hybrid)** - DNS is a first-class policy evaluated on its own axis, in parallel with the tunnel action; any trigger can carry a DNS target; an active tunnel's own DNS supersedes while it's connected.
 

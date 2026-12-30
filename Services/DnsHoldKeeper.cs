@@ -5,7 +5,7 @@ using System.Linq;
 namespace MasselGUARD.Services
 {
     /// <summary>
-    /// Phase 2 of the service back-end (docs/ServiceBackend-Design.md): a timed DNS override ("use Google for
+    /// Phase 2 of the service back-end (docs/dev/ServiceBackend-Design.md): a timed DNS override ("use Google for
     /// 5 minutes") that the SERVICE enforces, so it ends on time and is not undone when the UI window closes.
     /// The UI still shows the countdown and still ends the override itself while it runs; the keeper is the
     /// backstop (it restores the held interfaces a few seconds after the end time unless the UI cancelled it

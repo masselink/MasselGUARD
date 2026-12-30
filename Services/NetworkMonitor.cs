@@ -14,7 +14,7 @@ namespace MasselGUARD.Services
     /// <summary>
     /// Builds a <see cref="NetworkSnapshot"/> of the connected physical adapters (Wi-Fi, Ethernet, mobile broadband) from
     /// local adapter properties only: no outbound probe. WPF-free and shared with the CLI
-    /// (docs/NetworkIdentity-Design.md sections 2.1 and 2.2). The pure decisions (primary selection,
+    /// (docs/dev/NetworkIdentity-Design.md sections 2.1 and 2.2). The pure decisions (primary selection,
     /// matching) live in <see cref="NetworkMatcher"/>; this class only gathers the facts.
     /// </summary>
     public static class NetworkMonitor

@@ -17,7 +17,7 @@ MasselGUARD is a WireGuard client that also controls your DNS, and switches **bo
 | **User manual** | [`docs/MANUAL.md`](docs/MANUAL.md) |
 | **CLI manual** | [`docs/CLIManual.md`](docs/CLIManual.md) |
 | **Release notes (all versions)** | [`docs/WHATSNEW.md`](docs/WHATSNEW.md) |
-| **Technical reference** | [`docs/Reference.md`](docs/Reference.md) |
+| **Technical reference** | [`docs/dev/Reference.md`](docs/dev/Reference.md) |
 | **IPv4 or IPv6 to your server** | [`docs/EndpointIpVersion.md`](docs/EndpointIpVersion.md) |
 | **Themes** (browse, install, make your own) | [MasselGUARD-themes](https://github.com/masselink/MasselGUARD-themes) |
 
@@ -74,7 +74,7 @@ Light and dark are both built in, and colours and section icons are themeable. I
 - An optional **Windows service** does the privileged work (tunnels, DNS, kill switch), so MasselGUARD **starts without a UAC prompt**. One button installs it (Settings > Startup); without it everything works as before.
 - **Automation can keep running when the window is closed** (optional): the service applies your network rules for tunnels and DNS, for example before you sign in.
 - A timed DNS bypass keeps running if you close the window, and the Explorer right-click bypass works when MasselGUARD is not running.
-- Tunnel configs are kept in a machine-encrypted store only the system and administrators can read; the service refuses to run from a folder standard users can write to. See [`docs/ServiceBackend-Design.md`](docs/ServiceBackend-Design.md).
+- Tunnel configs are kept in a machine-encrypted store only the system and administrators can read; the service refuses to run from a folder standard users can write to. See [`docs/dev/ServiceBackend-Design.md`](docs/dev/ServiceBackend-Design.md).
 
 ### History and diagnostics
 - **Activity timeline** of tunnel sessions, the primary network (Wi-Fi, wired or mobile) and DNS profiles over 24 h / 7 d / 31 d, with hover details and session navigation.
@@ -127,7 +127,7 @@ On Windows-on-ARM the ARM64 build is required for local tunnels. Not sure which 
 
 `MasselGUARDcli.exe` covers everything you need for scripting: `list`, `status`, `connect`, `disconnect`, `disconnect-all`, `info`, `import`, `delete`, `log`, `tunnel-history`, `wifi-history` / `network-history`, `check-update`, `version` and `help`. The read-only `dns status`, `network status` and `selftest`, and `dns bypass` (which hands the request to the running window), also run in a non-elevated terminal; everything that touches a tunnel needs Administrator. Flags: `--json`, `--quiet` / `-q`, `--group <name>`, `--active`. Exit codes: `0` success, `1` error, `2` already in the desired state.
 
-Service management: `service install|uninstall|status|allow|deny|users`. Full reference: [`docs/CLIManual.md`](docs/CLIManual.md). What `selftest` checks: [`docs/CliSelfTest.md`](docs/CliSelfTest.md).
+Service management: `service install|uninstall|status|allow|deny|users`. Full reference: [`docs/CLIManual.md`](docs/CLIManual.md). What `selftest` checks: [`docs/dev/CliSelfTest.md`](docs/dev/CliSelfTest.md).
 
 ---
 
@@ -141,7 +141,7 @@ BUILD.bat x64              :: one architecture
 BUILD.bat x64 nozip run    :: quick test build, then start it
 ```
 
-Each architecture publishes natively (framework-dependent single file) into `dist\<arch>\` and is zipped to `dist\MasselGUARD-<arch>.zip`. A release needs **both** zips and their `.zip.sha256` files (the in-app updater refuses a release without them). The native DLLs for both architectures are in the repository (`wireguard-deps\<arch>\`); `tunnelbuild\tunnelbuild.bat` rebuilds or refetches them. All build options, the version-bump checklist and the architecture details are in [`CLAUDE.md`](CLAUDE.md) and [`docs/Reference.md`](docs/Reference.md).
+Each architecture publishes natively (framework-dependent single file) into `dist\<arch>\` and is zipped to `dist\MasselGUARD-<arch>.zip`. A release needs **both** zips and their `.zip.sha256` files (the in-app updater refuses a release without them). The native DLLs for both architectures are in the repository (`wireguard-deps\<arch>\`); `tunnelbuild\tunnelbuild.bat` rebuilds or refetches them. All build options, the version-bump checklist and the architecture details are in [`CLAUDE.md`](CLAUDE.md) and [`docs/dev/Reference.md`](docs/dev/Reference.md).
 
 ---
 
@@ -149,7 +149,7 @@ Each architecture publishes natively (framework-dependent single file) into `dis
 
 Tunnel configs are stored as individual DPAPI-encrypted `.conf.dpapi` files in `%APPDATA%\MasselGUARD\tunnels\` (current-user scope); `config.json` never contains key material. The plaintext temp file used while connecting is locked to SYSTEM, Administrators and the owner from the first byte and deleted within about 200 ms. `%APPDATA%\MasselGUARD\` is restricted to the current user. With the optional background service, tunnel configs are also kept in `%ProgramData%\MasselGUARD\tunnels\` (machine-scope DPAPI, readable only by SYSTEM and administrators), the service refuses to run from a folder standard users can write to, and updates are verified against a published SHA-256 checksum.
 
-**Without the background service (direct mode), Start with Windows means MasselGUARD runs elevated without a UAC prompt for that account.** The elevated app does not run anything from `config.json` (which any program of that user can change) without approval: pre/post scripts run elevated only when you approved them by saving the tunnel in the editor, and updates are unpacked in a folder only administrators can change. If the account must not get elevated actions without a prompt, use the background service. To report a security problem, see [`SECURITY.md`](SECURITY.md). The security review log is in [`docs/ServiceBackend-Security.md`](docs/ServiceBackend-Security.md).
+**Without the background service (direct mode), Start with Windows means MasselGUARD runs elevated without a UAC prompt for that account.** The elevated app does not run anything from `config.json` (which any program of that user can change) without approval: pre/post scripts run elevated only when you approved them by saving the tunnel in the editor, and updates are unpacked in a folder only administrators can change. If the account must not get elevated actions without a prompt, use the background service. To report a security problem, see [`SECURITY.md`](SECURITY.md). The security review log is in [`docs/dev/ServiceBackend-Security.md`](docs/dev/ServiceBackend-Security.md).
 
 ---
 

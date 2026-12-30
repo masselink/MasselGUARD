@@ -139,4 +139,4 @@ Resolve-DnsName vpn.example.com
 - A tunnel export with MasselGUARD settings carries a tunnel's own choice as `# MasselGUARD-EndpointIpVersion: ipv6` (or `default`, `ipv6only`, `windows`); *Use global setting* is not written. Other WireGuard clients ignore the line.
 - In `config.json` it is `EndpointIpVersion`: globally `default`, `ipv6`, `ipv6only` or `windows`; per tunnel also `global`.
 
-For the implementation, see [Reference, section 46](Reference.md#46-endpoint-resolution).
+For the implementation, see [Reference, section 46](dev/Reference.md#46-endpoint-resolution).

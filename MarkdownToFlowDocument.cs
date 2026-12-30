@@ -8,7 +8,8 @@ namespace MasselGUARD
     /// <summary>
     /// Converts a Markdown string to a WPF FlowDocument.
     /// Handles: H1–H3, paragraphs, unordered lists (nested), thematic breaks (---),
-    /// fenced/indented code blocks, and inline bold / italic / inline-code.
+    /// fenced/indented code blocks, inline bold / italic / inline-code, and links
+    /// (relative ones resolve against the docs folder on GitHub; only https links open).
     /// </summary>
     internal static class MarkdownToFlowDocument
     {
@@ -206,12 +207,35 @@ namespace MasselGUARD
                         break;
                     }
 
+                    case Markdig.Syntax.Inlines.LinkInline { IsImage: false } li when ResolveLink(li.Url) is { } url:
+                    {
+                        var link = new Hyperlink { Foreground = ctx.Accent, ToolTip = url };
+                        AddInlines(link.Inlines, li, ctx);
+                        link.Click += (_, _) =>
+                        {
+                            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+                            catch { /* no browser */ }
+                        };
+                        inlines.Add(link);
+                        break;
+                    }
+
                     case Markdig.Syntax.Inlines.ContainerInline ci2:
                         AddInlines(inlines, ci2, ctx);
                         break;
                 }
             }
         }
+
+        private static readonly System.Uri DocsBase =
+            new("https://github.com/masselink/MasselGUARD/blob/main/docs/");
+
+        /// <summary>The full https address of a link in the release notes, or null (shown as plain text).</summary>
+        private static string? ResolveLink(string? url) =>
+            !string.IsNullOrWhiteSpace(url)
+            && System.Uri.TryCreate(DocsBase, url, out var uri)
+            && uri.Scheme == System.Uri.UriSchemeHttps
+                ? uri.AbsoluteUri : null;
 
         // ── Render context (short-named for brevity) ──────────────────────────
 

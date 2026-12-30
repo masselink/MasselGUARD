@@ -6,7 +6,7 @@ using MasselGUARD.Models;
 namespace MasselGUARD.Services
 {
     /// <summary>
-    /// What a DNS bypass request means when NO MasselGUARD window is running (docs/ServiceBackend-Design.md,
+    /// What a DNS bypass request means when NO MasselGUARD window is running (docs/dev/ServiceBackend-Design.md,
     /// step 3): the CLI reads the user's own config, works out the bypass profile and the interfaces, and asks
     /// the service to apply and hold it. Pure so the rules (and the error texts) are testable. The window,
     /// when it runs, still answers the request itself through <see cref="CommandPipe"/> (it owns the UI state).

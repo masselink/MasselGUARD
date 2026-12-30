@@ -1,6 +1,6 @@
 # Split Tunneling - Design (4.0.0 "Forking Fox")
 
-**Status:** design (no feature code yet). Target: **4.0.0** ships route/IP-based split; **per-app split** is phased to a later 4.x on WinDivert. This document is the authoritative design; `HANDOVER.md` §2 is a summary that points here.
+**Status:** route/IP-based split tunneling is implemented and shipped in 4.0.0. **Per-app split** (section 11) was prototyped on WinDivert and parked, see `HANDOVER.md`. Kept for the reasoning; the current behaviour is described in [`Reference.md`](Reference.md#43-split-tunneling-400).
 
 **Headline:** route/IP-based split tunneling - decide which destination IP ranges go *through* the tunnel and which bypass it, per tunnel.
 
@@ -16,7 +16,7 @@ The one real coupling is the **kill switch** (§6): it blocks all outbound excep
 
 ---
 
-## 2. Two mechanisms (unchanged from HANDOVER §2)
+## 2. Two mechanisms
 
 | | Route / IP-based (**4.0.0**) | Per-app (**later 4.x, WinDivert**) |
 |---|---|---|
@@ -174,12 +174,12 @@ Split config is **portable** (unlike the local-only kill/hide-ring prefs) - it d
 ## 11. WinDivert groundwork (no dependency added in 4.0.0)
 
 - Reserve `windivert\<arch>\` layout (WinDivert ships x64/arm64 `.dll` + `.sys`), mirroring `wireguard-deps\<arch>\`.
-- **Do the §5 licensing groundwork in HANDOVER before adding the binary** - WinDivert is LGPLv3/GPLv3; take the **LGPLv3** path (dynamic-link unmodified `WinDivert.dll`, ship its LICENSE + LGPL/GPL texts, preserve user's ability to replace the DLL), add Basil (basil00) to About credits + a `THIRD-PARTY-NOTICES.md` entry. Plan an AV-allowlisting note (some engines flag `WinDivert.sys`).
+- **Do the licensing groundwork (`HANDOVER.md`, "Parked") before adding the binary** - WinDivert is LGPLv3/GPLv3; take the **LGPLv3** path (dynamic-link unmodified `WinDivert.dll`, ship its LICENSE + LGPL/GPL texts, preserve user's ability to replace the DLL), add Basil (basil00) to About credits + a `THIRD-PARTY-NOTICES.md` entry. Plan an AV-allowlisting note (some engines flag `WinDivert.sys`).
 - The `SplitApps` field + `ISplitTunnelBackend` per-app hooks are the only schema/abstraction seams WinDivert needs - both ship inert in 4.0.0.
 
 ---
 
-## 12. Build traps to respect (from HANDOVER)
+## 12. Build traps to respect
 
 1. `Models/StoredTunnel.cs` stays WPF-free (CLI shares it).
 2. New shared services (`CidrMath.cs`, `ISplitTunnelBackend.cs`/`RouteBasedBackend.cs`) **must be added to `MasselGUARDcli.csproj`'s explicit `<Compile Include>` list** - the CLI globs Models, not Services.

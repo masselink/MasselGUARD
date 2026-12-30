@@ -40,7 +40,7 @@ namespace MasselGUARD.Services
         private readonly ITunnelOps _ops;
         private readonly EndpointRefresher _refresher;
         // Route/IP-based split backend (4.0.0). Stateless; a future WinDivert backend
-        // would be selected here per SplitConfig. See docs/SplitTunneling-Design.md §4.
+        // would be selected here per SplitConfig. See docs/dev/SplitTunneling-Design.md §4.
         private readonly ISplitTunnelBackend _splitBackend = new RouteBasedBackend();
         private readonly System.Collections.Generic.Dictionary<string, DateTime>      _connectTimes = new();
         /// <summary>Byte counts snapshotted at connect time, for session-delta reporting on disconnect.</summary>
@@ -165,7 +165,7 @@ namespace MasselGUARD.Services
 
             // Split tunneling - rewrite AllowedIPs before validating/writing so wireguard-NT
             // programs the split routes. No-op unless the tunnel has a route-based split
-            // configured (SplitMode != off with ranges). See docs/SplitTunneling-Design.md.
+            // configured (SplitMode != off with ranges). See docs/dev/SplitTunneling-Design.md.
             var split = Models.SplitConfig.From(stored);
             if (split.HasRouteSplit)
             {

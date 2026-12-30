@@ -7,7 +7,7 @@ namespace MasselGUARD.Services
 {
     /// <summary>
     /// Pure DNS-rule precedence - the DNS axis of Model C (see
-    /// <c>docs/DnsAutomation-Design.md</c>). Decides which resolver a network should use,
+    /// <c>docs/dev/DnsAutomation-Design.md</c>). Decides which resolver a network should use,
     /// independently of any tunnel action. No side-effects, no UI, no Windows calls - the
     /// applying/reverting lives in <c>DnsService</c> (GUI-side).
     ///
@@ -60,7 +60,7 @@ namespace MasselGUARD.Services
 
         /// <summary>
         /// Same precedence for ONE adapter's <see cref="NetworkIdentity"/> (DNS is evaluated per adapter;
-        /// docs/NetworkIdentity-Design.md 2.3). Network rules match on SSID, DNS suffix, gateway MAC or
+        /// docs/dev/NetworkIdentity-Design.md 2.3). Network rules match on SSID, DNS suffix, gateway MAC or
         /// subnet, first hit in the rules table (top-down) wins; a null identity (no network) skips the
         /// network-dependent steps, exactly like "no SSID" did.
         /// </summary>

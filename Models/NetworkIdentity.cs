@@ -45,7 +45,7 @@ namespace MasselGUARD.Models
 
     /// <summary>
     /// Everything we can learn about one connected adapter without an outbound request
-    /// (see docs/NetworkIdentity-Design.md, section 2.1). WPF-free; shared with the CLI.
+    /// (see docs/dev/NetworkIdentity-Design.md, section 2.1). WPF-free; shared with the CLI.
     /// </summary>
     public record NetworkIdentity(
         string AdapterId,                 // NetworkInterface.Id ("{GUID}"): key for per-adapter DNS

@@ -115,7 +115,7 @@ namespace MasselGUARD.Views
             try { BuildAdapters(); }     catch (Exception ex) { AddKv(AddSection(L("DiagSecAdapters")), L("DiagError"), ex.Message); }
         }
 
-        // ── Network identity + rule requirements (docs/NetworkIdentity-Design.md) ────
+        // ── Network identity + rule requirements (docs/dev/NetworkIdentity-Design.md) ────
         private void BuildNetworkIdentity()
         {
             var cfg  = _main.ConfigSvc.Config;

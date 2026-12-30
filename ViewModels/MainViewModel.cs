@@ -43,10 +43,10 @@ namespace MasselGUARD.ViewModels
 
         private string? _currentSsid;
 
-        // ── DNS automation (parallel axis; see docs/DnsAutomation-Design.md §6) ──
+        // ── DNS automation (parallel axis; see docs/dev/DnsAutomation-Design.md §6) ──
         /// <summary>Last-evaluated DNS action PER ADAPTER (keyed by adapter GUID), re-applied when a
         /// tunnel releases ownership of resolution. DNS is evaluated per adapter so a switch between
-        /// Wi-Fi and wired leaves no gap (docs/NetworkIdentity-Design.md 2.3).</summary>
+        /// Wi-Fi and wired leaves no gap (docs/dev/NetworkIdentity-Design.md 2.3).</summary>
         private readonly Dictionary<Guid, DnsPolicy.DnsResult> _pendingDnsByGuid = new();
         /// <summary>True while ≥1 tunnel is active - the tunnel's own DNS/NRPT supersedes, so the
         /// pending DNS action is held off the physical NIC until it drops.</summary>
@@ -175,7 +175,7 @@ namespace MasselGUARD.ViewModels
 
         private System.Threading.Timer? _disconnectDebounce;
 
-        // ── Network identity (wired + Wi-Fi; docs/NetworkIdentity-Design.md) ─────────────────
+        // ── Network identity (wired + Wi-Fi; docs/dev/NetworkIdentity-Design.md) ─────────────────
         private NetworkWatcher? _netWatcher;
         private readonly object _captureLock = new();
         private NetworkSnapshot _lastSnapshot = NetworkSnapshot.Empty;

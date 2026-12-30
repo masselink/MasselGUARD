@@ -1,6 +1,6 @@
 # MasselGUARD - Technical reference
 
-Developer/technical reference for version 7 - Dual-stack Dolphin. For end-user instructions see [`MANUAL.md`](MANUAL.md).
+Developer/technical reference for version 7 - Dual-stack Dolphin. For end-user instructions see [`MANUAL.md`](../MANUAL.md).
 
 ---
 
@@ -52,6 +52,7 @@ Developer/technical reference for version 7 - Dual-stack Dolphin. For end-user i
 44. [DNS automation](#44-dns-automation)
 45. [Service back-end (5.0)](#45-service-back-end-50)
 46. [Endpoint resolution](#46-endpoint-resolution)
+47. [Feature modules](#47-feature-modules)
 
 ---
 
@@ -421,7 +422,7 @@ ACL: `SYSTEM + Administrators + owning user` only. The file is deleted right aft
 - **Scripts** run elevated only when approved by hash (section 8, #70).
 - **Updates**: an elevated update downloads, unpacks and runs its batch in a new random folder under `%ProgramData%\MasselGUARD\update\` (SYSTEM + Administrators, trusted owner, `SecureFolders.EnsureDataSub`), no longer in `%TEMP%` (#71). The download is still checked against the release's `.sha256` asset.
 - When elevated, the install folder is taken from the registry, not from `config.json` (`GetInstalledPath`).
-- How to report a vulnerability: [`SECURITY.md`](../SECURITY.md) (#69).
+- How to report a vulnerability: [`SECURITY.md`](../../SECURITY.md) (#69).
 
 ---
 
@@ -546,7 +547,7 @@ Settings are edited in a draft and committed on **Save** ([section 27](#27-defer
 
 ## 20. Import / Export settings
 
-Both directions go through `Services/PresetService`. The format and the managed-preset behaviour are described in the [manual](MANUAL.md) and in `CLAUDE.md` ("Managed preset").
+Both directions go through `Services/PresetService`. The format and the managed-preset behaviour are described in the [manual](../MANUAL.md) and in `CLAUDE.md` ("Managed preset").
 
 - **Export** (`ConfigService.Export`) writes a `*.masselguard` JSON snapshot of the policy settings (`PresetService.PolicyFields`), including rules and groups, plus `AppVersion`. It never contains tunnel configs or DPAPI data. *Export as preset* can also add locked blocks.
 - **Import** (`ConfigService.Import`) applies every value in the file (`PresetService.ApplyAll`) and ignores `Locked`; unknown fields are ignored. The values stay editable.
@@ -852,7 +853,7 @@ The CLI manifest is `asInvoker`; `CliProgram.Main` checks elevation itself. The 
 5. Console.Out.Flush()
 ```
 
-See [`CLIManual.md`](CLIManual.md) for each command.
+See [`CLIManual.md`](../CLIManual.md) for each command.
 
 ### Version command
 
@@ -918,7 +919,7 @@ MasselGUARD's own source is **MIT** (`LICENSE`, repo root). Bundled third-party 
 - `wireguard.dll` - WireGuardNT prebuilt DLL: [**Prebuilt Binaries License**](https://git.zx2c4.com/wireguard-nt/plain/prebuilt-binaries-license.txt) (not open source; the WireGuardNT source is GPLv2). Redistribution needs WireGuard LLC's written consent, **except** insofar as the DLL is distributed alongside other software that uses it only through the API in `wireguard.h` (the "Permitted API"). So ship it unmodified, only together with the app, and call nothing outside that API. The license text governs.
 - NuGet packages - Markdig (**BSD 2-Clause**), ZXing.Net and its Windows bindings (**Apache-2.0**), Microsoft `System.*` packages (**MIT**). The Apache-2.0 text is in `licenses/Apache-2.0.txt`; `BUILD.bat` copies it into every build and release zip.
 - .NET 10 - framework-dependent (runtime not bundled), © Microsoft, MIT.
-- **WinDivert** - reserved for future per-app split tunneling (a later 4.x; **not yet bundled**); dual **LGPLv3 / GPLv3**, intended via the **LGPLv3** dynamic-link path. Compliance checklist in `HANDOVER.md` §3C.
+- **WinDivert** - reserved for future per-app split tunneling (a later 4.x; **not yet bundled**); dual **LGPLv3 / GPLv3**, intended via the **LGPLv3** dynamic-link path. Compliance checklist in `HANDOVER.md`, "Parked".
 
 **WireGuard** is a registered trademark of Jason A. Donenfeld; MasselGUARD is an independent project, not affiliated with or endorsed by WireGuard LLC. When adding, removing, or updating a bundled component, update `THIRD-PARTY-NOTICES.md` in the same change.
 
@@ -964,7 +965,7 @@ Rule-driven DNS resolver selection that works **independently of tunnels** ("on 
 
 ## 45. Service back-end (5.0)
 
-The privileged operations (tunnels, DNS, kill switch) can run in a LocalSystem Windows service, **MasselGUARDsvc** (`MasselGUARD.exe /svc`), reached through the named pipe `MasselGUARD.Service`; without it the app elevates itself as before ("direct mode"). The full design (components, RPC operations, data folders, startup/elevation flow, headless automation, update checksums, manual test plan) is in [`ServiceBackend-Design.md`](ServiceBackend-Design.md) and the security model and review log in [`ServiceBackend-Security.md`](ServiceBackend-Security.md). User-facing description: [`MANUAL.md`](MANUAL.md) chapter 37; commands: [`CLIManual.md`](CLIManual.md) (`service`, `dns bypass`).
+The privileged operations (tunnels, DNS, kill switch) can run in a LocalSystem Windows service, **MasselGUARDsvc** (`MasselGUARD.exe /svc`), reached through the named pipe `MasselGUARD.Service`; without it the app elevates itself as before ("direct mode"). The full design (components, RPC operations, data folders, startup/elevation flow, headless automation, update checksums, manual test plan) is in [`ServiceBackend-Design.md`](ServiceBackend-Design.md) and the security model and review log in [`ServiceBackend-Security.md`](ServiceBackend-Security.md). User-facing description: [`MANUAL.md`](../MANUAL.md) chapter 37; commands: [`CLIManual.md`](../CLIManual.md) (`service`, `dns bypass`).
 
 Facts worth knowing when reading the code elsewhere in this reference:
 - `app.manifest` is `asInvoker` (it was `requireAdministrator` up to 4.6, which is what direct mode still achieves with a UAC relaunch); `Program.Main` decides between unelevated service mode, the scheduled task and a UAC relaunch.
@@ -995,7 +996,7 @@ Direct mode does this in `TunnelService.Connect`. In service mode and headless a
 
 The service is part of the same executable, so window and service must be the same version for the preference to apply.
 
-Over `tunnel.connectstored` the lookup warnings come back in `Warnings` and a refusal in `Error`; the service's notes are not returned, and the window logs the addresses. User-facing explanation: [`EndpointIpVersion.md`](EndpointIpVersion.md).
+Over `tunnel.connectstored` the lookup warnings come back in `Warnings` and a refusal in `Error`; the service's notes are not returned, and the window logs the addresses. User-facing explanation: [`EndpointIpVersion.md`](../EndpointIpVersion.md).
 
 ### Re-checking a running tunnel's endpoint
 
@@ -1007,3 +1008,16 @@ Over `tunnel.connectstored` the lookup warnings come back in `Warnings` and a re
 - Service mode uses the RPC ops `tunnel.peers` and `tunnel.setendpoint` (32-byte key, unicast address, port 1-65535, tunnel must be ours).
 
 A full tunnel installs WFP filters that block traffic outside the tunnel for other processes, so a new lookup fails while it is stuck. Watching is in memory only: it does not cover the CLI, headless automation or tunnels already up when the app starts.
+
+---
+
+## 47. Feature modules
+
+WireGuard tunnels and DNS automation are two independent modules (since 4.2.0), so the app can be a tunnel manager, a DNS-only resolver switcher, or both:
+
+- `AppConfig.EnableTunnels` / `EnableDns`, both on by default, so an older config without the fields keeps everything. Both may be off (since 4.5.0).
+- `EnableDns` says whether DNS is part of the app; `DnsAutomationEnabled` says whether DNS automation is running. DNS never runs while `EnableDns` is off.
+- Turning a module off hides its parts of the UI and deletes nothing: tunnels and DNS profiles stay in the config and come back with the module.
+- The engines check the flags too: `RuleEngine` returns no tunnel action without `EnableTunnels`, `DnsPolicy` no DNS action without `EnableDns`. A stored rule can therefore never act for a module that is off.
+- The flags gate the GUI and the automation. CLI tunnel commands still work when called directly.
+- Layout: `MainWindow.UpdateContentLayout` (called by `ApplyFeatureVisibility`) places the lists; `SettingsWindow.ApplyFeatureTabVisibility` and `ApplyFeatureStubs` handle Settings.

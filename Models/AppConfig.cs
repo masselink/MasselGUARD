@@ -110,7 +110,7 @@ namespace MasselGUARD.Models
         // so it can run as a full tunnel manager, a DNS-only resolver switcher, or both.
         // Both may be off (the main window then shows only whatever other sections are enabled).
         // Both default true → upgraders keep tunnels AND see the DNS section (DnsAutomationEnabled
-        // still gates whether DNS automation actually runs). See docs/FeatureModules-Design.md.
+        // still gates whether DNS automation actually runs). See docs/dev/Reference.md section 47.
 
         /// <summary>Show/run the WireGuard tunnel feature (tunnel list, connect, kill switch,
         /// auto-reconnect, split, caps, Mode, tunnel rules/timeline).</summary>
@@ -245,7 +245,7 @@ namespace MasselGUARD.Models
 
         // ── DNS automation ────────────────────────────────────────────────────
         // Rule-driven resolver policy, independent of tunnels (see
-        // docs/DnsAutomation-Design.md, Model C). All defaults keep existing behaviour:
+        // docs/dev/DnsAutomation-Design.md, Model C). All defaults keep existing behaviour:
         // the engine is off and no profiles exist until the user opts in.
 
         /// <summary>Master switch for the DNS rule engine (also gated by <see cref="ManualMode"/>).
@@ -273,7 +273,7 @@ namespace MasselGUARD.Models
         /// Default both (setting only v4 leaves v6 resolving via the network resolver).</summary>
         public string DnsAddressFamilies { get; set; } = "both";
 
-        // ── Network identity (wired + Wi-Fi rules; docs/NetworkIdentity-Design.md) ──
+        // ── Network identity (wired + Wi-Fi rules; docs/dev/NetworkIdentity-Design.md) ──
         /// <summary>Which connected network decides the tunnel action: "windows" (best default route,
         /// default) | "wired" | "wifi". DNS is evaluated per adapter regardless.</summary>
         public string PrimaryNetworkMode { get; set; } = PrimaryNetworkModes.Windows;

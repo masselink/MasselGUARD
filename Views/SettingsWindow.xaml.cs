@@ -1769,7 +1769,7 @@ namespace MasselGUARD.Views
         // ── Feature modules (General page) ─────────────────────────────────────
         // Two top-level features (WireGuard tunnels / DNS automation) can be turned on/off;
         // both may be off. Persist directly + re-gate the affected Settings tabs live.
-        // See docs/FeatureModules-Design.md.
+        // See docs/dev/Reference.md section 47.
         private bool _featLoading;
 
         /// <summary>Populate the five unified Feature cards (General): enable, top-bar behaviour

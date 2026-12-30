@@ -9,7 +9,7 @@ using MasselGUARD.Models;
 
 namespace MasselGUARD.Services
 {
-    // Step 4 of the post-phase-2 plan (docs/ServiceBackend-Design.md): the SERVICE runs the network rules when no
+    // Step 4 of the post-phase-2 plan (docs/dev/ServiceBackend-Design.md): the SERVICE runs the network rules when no
     // MasselGUARD window is around ("snapshot handover"). The window stays the owner of config.json; it pushes a
     // snapshot of its AppConfig and a lease heartbeat. Everything here is WPF-free, pure where possible, and
     // CLI-shared so it can be selftested.

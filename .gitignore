@@ -18,3 +18,4 @@ wireguard.dll
 !wireguard-deps/*/wireguard.dll
 MasselGUARD-themes.lnk
 MasselGUARD-scoop.lnk
+MasselGUARD-dnslist.lnk
