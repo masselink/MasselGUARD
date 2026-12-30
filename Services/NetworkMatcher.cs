@@ -7,7 +7,7 @@ using MasselGUARD.Models;
 namespace MasselGUARD.Services
 {
     /// <summary>
-    /// PURE network-identity logic (docs/dev/NetworkIdentity-Design.md): matching a rule value against a
+    /// PURE network-identity logic (docs/Reference.md section 48): matching a rule value against a
     /// <see cref="NetworkIdentity"/>, interpreting the trusted-networks list, rule selection (first match
     /// in the rules table, top-down) and primary-network selection. No WPF, no network access, so it is
     /// shared with the CLI and exercised headlessly by <c>MasselGUARDcli selftest</c>

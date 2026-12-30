@@ -1,6 +1,6 @@
 # MasselGUARD - Technical reference
 
-Developer/technical reference for version 7 - Dual-stack Dolphin. For end-user instructions see [`MANUAL.md`](../MANUAL.md).
+Developer/technical reference for version 7 - Dual-stack Dolphin. For end-user instructions see [`MANUAL.md`](MANUAL.md).
 
 ---
 
@@ -53,6 +53,8 @@ Developer/technical reference for version 7 - Dual-stack Dolphin. For end-user i
 45. [Service back-end (5.0)](#45-service-back-end-50)
 46. [Endpoint resolution](#46-endpoint-resolution)
 47. [Feature modules](#47-feature-modules)
+48. [Network identity](#48-network-identity)
+49. [Self-test](#49-self-test)
 
 ---
 
@@ -129,7 +131,7 @@ MainWindow.OnWifiChanged             [UI thread]
             └─ new SSID → log it, EvaluateNetworkNow()
 ```
 
-Wi-Fi events only trigger an evaluation. Rules, DNS and the network history work from a **network snapshot** of all connected Wi-Fi, wired and mobile broadband (WWAN) adapters (`Services/NetworkMonitor`; PPP is excluded because Windows' own VPNs are PPP, and so are WireGuard and other virtual adapters); `Services/NetworkWatcher` also re-evaluates after Windows network changes, debounced by `AppConfig.NetworkSettleMs`. See [`NetworkIdentity-Design.md`](NetworkIdentity-Design.md).
+Wi-Fi events only trigger an evaluation. Rules, DNS and the network history work from a **network snapshot** of all connected Wi-Fi, wired and mobile broadband (WWAN) adapters (`Services/NetworkMonitor`; PPP is excluded because Windows' own VPNs are PPP, and so are WireGuard and other virtual adapters); `Services/NetworkWatcher` also re-evaluates after Windows network changes, debounced by `AppConfig.NetworkSettleMs`. See [section 48](#48-network-identity).
 
 `ReadCurrentSsidFromApi()` reads `WLAN_CONNECTION_ATTRIBUTES` from memory:
 
@@ -415,14 +417,14 @@ using var sw = new StreamWriter(                // 3. write under correct ACL
     new FileStream(path, FileMode.Open, ...));
 ```
 
-ACL: `SYSTEM + Administrators + owning user` only. The file is deleted right after the connect attempt. This is the direct-mode path; with the service, tunnels are connected from the service's own store (section 45 and [`ServiceBackend-Security.md`](ServiceBackend-Security.md)).
+ACL: `SYSTEM + Administrators + owning user` only. The file is deleted right after the connect attempt. This is the direct-mode path; with the service, tunnels are connected from the service's own store ([section 45](#45-service-back-end-50)).
 
 ### Elevated scripts and updates (7)
 
 - **Scripts** run elevated only when approved by hash (section 8, #70).
 - **Updates**: an elevated update downloads, unpacks and runs its batch in a new random folder under `%ProgramData%\MasselGUARD\update\` (SYSTEM + Administrators, trusted owner, `SecureFolders.EnsureDataSub`), no longer in `%TEMP%` (#71). The download is still checked against the release's `.sha256` asset.
 - When elevated, the install folder is taken from the registry, not from `config.json` (`GetInstalledPath`).
-- How to report a vulnerability: [`SECURITY.md`](../../SECURITY.md) (#69).
+- How to report a vulnerability: [`SECURITY.md`](../SECURITY.md) (#69).
 
 ---
 
@@ -547,7 +549,7 @@ Settings are edited in a draft and committed on **Save** ([section 27](#27-defer
 
 ## 20. Import / Export settings
 
-Both directions go through `Services/PresetService`. The format and the managed-preset behaviour are described in the [manual](../MANUAL.md) and in `CLAUDE.md` ("Managed preset").
+Both directions go through `Services/PresetService`. The format and the managed-preset behaviour are described in the [manual](MANUAL.md) and in `CLAUDE.md` ("Managed preset").
 
 - **Export** (`ConfigService.Export`) writes a `*.masselguard` JSON snapshot of the policy settings (`PresetService.PolicyFields`), including rules and groups, plus `AppVersion`. It never contains tunnel configs or DPAPI data. *Export as preset* can also add locked blocks.
 - **Import** (`ConfigService.Import`) applies every value in the file (`PresetService.ApplyAll`) and ignores `Locked`; unknown fields are ignored. The values stay editable.
@@ -853,7 +855,7 @@ The CLI manifest is `asInvoker`; `CliProgram.Main` checks elevation itself. The 
 5. Console.Out.Flush()
 ```
 
-See [`CLIManual.md`](../CLIManual.md) for each command.
+See [`CLIManual.md`](CLIManual.md) for each command.
 
 ### Version command
 
@@ -919,7 +921,7 @@ MasselGUARD's own source is **MIT** (`LICENSE`, repo root). Bundled third-party 
 - `wireguard.dll` - WireGuardNT prebuilt DLL: [**Prebuilt Binaries License**](https://git.zx2c4.com/wireguard-nt/plain/prebuilt-binaries-license.txt) (not open source; the WireGuardNT source is GPLv2). Redistribution needs WireGuard LLC's written consent, **except** insofar as the DLL is distributed alongside other software that uses it only through the API in `wireguard.h` (the "Permitted API"). So ship it unmodified, only together with the app, and call nothing outside that API. The license text governs.
 - NuGet packages - Markdig (**BSD 2-Clause**), ZXing.Net and its Windows bindings (**Apache-2.0**), Microsoft `System.*` packages (**MIT**). The Apache-2.0 text is in `licenses/Apache-2.0.txt`; `BUILD.bat` copies it into every build and release zip.
 - .NET 10 - framework-dependent (runtime not bundled), © Microsoft, MIT.
-- **WinDivert** - reserved for future per-app split tunneling (a later 4.x; **not yet bundled**); dual **LGPLv3 / GPLv3**, intended via the **LGPLv3** dynamic-link path. Compliance checklist in `HANDOVER.md`, "Parked".
+- **WinDivert** - reserved for future per-app split tunneling (a later 4.x; **not yet bundled**); dual **LGPLv3 / GPLv3**, intended via the **LGPLv3** dynamic-link path. Compliance checklist in [`RELEASING.md`](RELEASING.md#parked-per-app-split-tunneling).
 
 **WireGuard** is a registered trademark of Jason A. Donenfeld; MasselGUARD is an independent project, not affiliated with or endorsed by WireGuard LLC. When adding, removing, or updating a bundled component, update `THIRD-PARTY-NOTICES.md` in the same change.
 
@@ -927,7 +929,7 @@ MasselGUARD's own source is **MIT** (`LICENSE`, repo root). Bundled third-party 
 
 ## 43. Split tunneling (4.0.0)
 
-Route/IP-based split tunneling. Full design in [`SplitTunneling-Design.md`](SplitTunneling-Design.md); this is the implementation summary.
+Route/IP-based split tunneling.
 
 **Key fact:** MasselGUARD never programs the routing table - `tunnel.dll` (wireguard-NT) derives all routes from the peer's `AllowedIPs`. Route-based split is therefore a **pure `AllowedIPs` rewrite** on the plaintext `.conf`, with no route-table code and no new kernel surface.
 
@@ -945,11 +947,13 @@ Route/IP-based split tunneling. Full design in [`SplitTunneling-Design.md`](Spli
 
 **Persistence & portability:** `SplitMode`/`SplitRanges` round-trip through `TunnelExportService` as `# MasselGUARD-SplitMode:` / `# MasselGUARD-SplitRanges:` comment lines (`SplitApps` excluded - unused). CLI `info` surfaces them (`Split:` line / `split_mode`+`split_ranges` JSON).
 
+**Edge cases:** *exclude* without `AllowedIPs` starts from a full tunnel; excluding all of IPv4 leaves IPv6 as it was; an endpoint inside an excluded range is fine, because WireGuard pins its route separately. In *include* mode with only IPv4 ranges no IPv6 goes through the tunnel, and DNS goes through it only when the DNS server's address is in the ranges.
+
 ## 44. DNS automation
 
-Rule-driven DNS resolver selection that works **independently of tunnels** ("on Wi-Fi X → DNS Y", plain or DoH). Full design in [`DnsAutomation-Design.md`](DnsAutomation-Design.md); this is the implementation summary.
+Rule-driven DNS resolver selection that works **independently of tunnels** ("on Wi-Fi X → DNS Y", plain or DoH).
 
-**Model C - a parallel axis.** On a network change two decisions run side by side: the tunnel action for the primary network (`RuleEngine.EvaluateNetwork`) and the DNS action for each adapter. The DNS precedence is a **pure, CLI-shared** function `Services/DnsPolicy.cs` → `Evaluate(cfg, networkIdentity, now)` returning `DnsResult(None | Apply | Automatic, ProfileId, Reason)`: off (manual mode, or DNS automation or the DNS feature off) → open network → network rules (first in the table) → trusted rule → schedule rule → default. A dangling profile id fails safe to `None`, and an undecidable Nearby Wi-Fi rule above the first match gives `None` too. `RuleEngine.EvaluateDns` wraps it. `DnsPolicy.IsWithinSchedule` is the single schedule-window impl (RuleEngine delegates to it); for an overnight window the hours after midnight are checked against the day the window **started** (`DnsPolicy.WindowDay`, #81); `DnsPolicy.IsDnsOnly` (empty `Tunnel` + a `DnsProfileId`) is used on the tunnel axis to **skip DNS-only rules**, so such a rule never reads as "disconnect". Covered by the `DnsPolicy` suite of `MasselGUARDcli selftest`.
+**Model C - a parallel axis.** On a network change two decisions run side by side: the tunnel action for the primary network (`RuleEngine.EvaluateNetwork`) and the DNS action for each adapter. The DNS precedence is a **pure, CLI-shared** function `Services/DnsPolicy.cs` → `Evaluate(cfg, networkIdentity, now)` returning `DnsResult(None | Apply | Automatic, ProfileId, Reason)`: off (manual mode, or DNS automation or the DNS feature off) → open network → network rules (first in the table) → trusted rule → schedule rule → default. A dangling profile id fails safe to `None`. A Nearby Wi-Fi rule that cannot be checked does not match. `RuleEngine.EvaluateDns` wraps it. `DnsPolicy.IsWithinSchedule` is the single schedule-window impl (RuleEngine delegates to it); for an overnight window the hours after midnight are checked against the day the window **started** (`DnsPolicy.WindowDay`, #81); `DnsPolicy.IsDnsOnly` (empty `Tunnel` + a `DnsProfileId`) is used on the tunnel axis to **skip DNS-only rules**, so such a rule never reads as "disconnect". Covered by the `DnsPolicy` suite of `MasselGUARDcli selftest`.
 
 **Data model** (WPF-free, CLI-globbed): `Models/DnsProfile.cs` - Id/Name, v4+v6 primary/secondary, `Encryption` (`plain`|`doh`|`auto`), `DohTemplate`, `RequireEncryption`, `ListId` (the DNS-list entry it came from); sentinels `NoneId`(`""`)/`AutomaticId`(`__automatic__`); (the old `BuiltInPresets()` was replaced by the DNS server list, see CLAUDE.md "DNS server list"). `TunnelRule.DnsProfileId` attaches DNS to any rule. `AppConfig`: `DnsAutomationEnabled`, `DnsProfiles`, `DefaultDnsProfileId`, `OpenWifiDnsProfileId`, `DnsAddressFamilies` (`both`|`v4`|`v6`). All defaults leave existing behaviour unchanged.
 
@@ -959,19 +963,125 @@ Rule-driven DNS resolver selection that works **independently of tunnels** ("on 
 
 **Lifecycle** (`Services/DnsService` + `%APPDATA%\MasselGUARD\dns_state.json`): the interface's original static/DHCP DNS is snapshotted before the first override (read from the `Tcpip`/`Tcpip6` `NameServer` registry values), and restored on **exit** (`App.OnExit` → `MainViewModel.RestoreDnsOverrides`) and at **startup** after a crash/reboot (`RecoverDnsFromPreviousRun`) - netsh writes persist, so this cleanup is essential.
 
+**Manual choice and timed override.** Enable in the DNS panel sets a runtime-only choice (`ManualApplyDns`). *Revert to default* (`ManualRevertToDefault`) restores the settings from before MasselGUARD touched the adapter, also while a tunnel is up. `UseDnsTemporarily` adds an absolute UTC end (`Models/TempOverride`), so sleep or a clock change cannot stretch it; at the end automation takes over again. Browsers with their own encrypted DNS ignore all of this.
+
+**DNS leak protection** (`DnsLeakService`) sets machine-wide Windows policies and is separate from the per-adapter DNS here.
+
 **UI & CLI:** Settings → **DNS** (master toggle, default/open-network profile pickers, address families, and a profiles manager whose editor is the code-built `Views/DnsProfileEditor.cs`); `RuleDialog` gained an optional DNS-profile picker (`ResultDnsProfileId`). CLI `dns status` (read-only, non-elevated) prints the config + live per-interface resolvers.
 
 ---
 
 ## 45. Service back-end (5.0)
 
-The privileged operations (tunnels, DNS, kill switch) can run in a LocalSystem Windows service, **MasselGUARDsvc** (`MasselGUARD.exe /svc`), reached through the named pipe `MasselGUARD.Service`; without it the app elevates itself as before ("direct mode"). The full design (components, RPC operations, data folders, startup/elevation flow, headless automation, update checksums, manual test plan) is in [`ServiceBackend-Design.md`](ServiceBackend-Design.md) and the security model and review log in [`ServiceBackend-Security.md`](ServiceBackend-Security.md). User-facing description: [`MANUAL.md`](../MANUAL.md) chapter 37; commands: [`CLIManual.md`](../CLIManual.md) (`service`, `dns bypass`).
+The privileged operations (tunnels, DNS, kill switch) can run in a LocalSystem Windows service, **MasselGUARDsvc** (`MasselGUARD.exe /svc`), reached through the named pipe `MasselGUARD.Service`. The app then starts without UAC and the network rules can keep running with no window open. Without the service the app elevates itself and does the same work in-process (**direct mode**: portable copies, Scoop). User-facing description: [`MANUAL.md`](MANUAL.md) chapter 37; commands: [`CLIManual.md`](CLIManual.md) (`service`, `dns bypass`). The source files are listed in the project structure of [`CLAUDE.md`](../CLAUDE.md).
 
-Facts worth knowing when reading the code elsewhere in this reference:
-- `app.manifest` is `asInvoker` (it was `requireAdministrator` up to 4.6, which is what direct mode still achieves with a UAC relaunch); `Program.Main` decides between unelevated service mode, the scheduled task and a UAC relaunch.
-- Tunnel configs in service mode live in `%ProgramData%\MasselGUARD\tunnels\*.tun` (machine-scope DPAPI), not in `%APPDATA%\...\*.conf.dpapi`; the per-user files remain the source of truth the window pushes from.
-- `dns_state.json` is per user in direct mode and under `%ProgramData%\MasselGUARD` for the service.
-- The updater checks the download against `MasselGUARD-<arch>.zip.sha256`; `BUILD.bat` writes it.
+**Main choices.** The service is thin: the window stays the owner of `config.json` and the history, and the service never reads a user's config by itself. The back-end is chosen once, at startup (`PrivilegedBackend.Select`). Pre/post scripts run in the user's process, never as SYSTEM. In service mode the per-user `.conf.dpapi` files stay the source of truth; the window pushes from them into the service's own store.
+
+### Startup and elevation
+
+`app.manifest` is `asInvoker`. `Program.Main`:
+
+1. `/service <conf>` (a tunnel service) and `/svc` (the service) are handled first, before any WPF.
+2. Elevated: continue.
+3. Not elevated, and the service runs and answers the pipe (`ServiceUsable`, which waits up to about 10 s while the service is starting at sign-in): continue **unelevated**.
+4. Otherwise direct mode: the scheduled task `MasselGUARD` if it exists, else `RelaunchElevated` (UAC; declining ends the app).
+
+Actions that need administrator rights call `MainWindow.EnsureElevated()`, which offers to restart the app elevated: install and uninstall, Start with Windows when a scheduled task is involved, the HKLM DNS-leak policy, removing orphaned services, and updating an installed copy. Installing or removing the service starts `MasselGUARDcli.exe service install|uninstall` through one UAC prompt and records the calling user as allowed. The single-instance mutex and the show-window event have an ACL for Authenticated Users, so elevated and unelevated instances see each other.
+
+### The RPC
+
+One JSON line per request, one JSON line back, one connection per call; at most 2 MB, with 10 s read and write timeouts.
+
+- **Pipe ACL:** SYSTEM and Administrators full, Authenticated Users read/write (no creating server instances), the NETWORK SID denied.
+- **Caller check:** inside `RunAsClient` the server only builds an `RpcCaller(Sid, IsAdmin)`. Then, as the service again (`RpcAuth.Admit`; the caller cannot read the list), it admits an elevated Administrators token or a SID in `service-users.txt`.
+- **Server check:** before sending anything the client compares the pipe server's process id with the service's own, so a process that took the pipe name never receives a config.
+- **Validation:** `RpcValidator` checks every argument: names, configs (`PreUp`/`PostUp`/`PreDown`/`PostDown` refused), interface GUIDs, address families, endpoints, bypass ranges (no catch-all), split ranges, DNS profiles, hold lengths (1-3600 s), snapshot size. Its name check is wider than WireGuard's, so tunnels saved by older versions can still be addressed.
+- **Injected predicates:** `tunnelAllowed` (no service of that name, or one running our exe) and `interfaceAllowed` (adapter up, not loopback or a tunnel).
+
+| Group | Operations |
+|---|---|
+| General | `ping` |
+| Tunnels | `tunnel.connect` (config in the request), `tunnel.connectstored` (name + config hash + split intent + endpoint IP version; returns the endpoint addresses), `tunnel.disconnect`, `tunnel.peers`, `tunnel.setendpoint` |
+| Store | `store.put`, `store.prune` |
+| Kill switch | `ks.enable` (one address or a comma-separated list; returns what is not in place as the error), `ks.disable`, `ks.disableall`, `ks.cleanup`, `ks.hold` / `ks.release` (standing block of mode Always) |
+| DNS | `dns.apply`, `dns.auto`, `dns.restore`, `dns.restoreall`, `dns.has`, `dns.count` |
+| Timed DNS | `dns.hold`, `dns.hold.cancel`, `dns.hold.stop`, `dns.hold.status`, `dns.release` |
+| Handover | `auto.push`, `auto.lease`, `auto.release` |
+
+Reading whether a tunnel runs and its byte counters needs no privileges and stays in the window. **A new operation needs a validator branch and self-test cases.**
+
+### Data folders
+
+`%ProgramData%\MasselGUARD\` is created by `SecureFolders.Ensure`: protected DACL, SYSTEM + Administrators, trusted owner. A folder that already exists with another owner, or is a junction, is renamed aside to `*.untrusted-<stamp>`.
+
+| Path | Content |
+|---|---|
+| `service-users.txt` | SIDs allowed to call the service, besides Administrators |
+| `tunnels\*.tun` | stored tunnel configs (machine-scope DPAPI + app entropy, hashed file names, an owner SID per entry). **No inheritance**: any local process that can read the file could decrypt it |
+| `run\<guid>\<name>.conf` | plaintext config for one connect only; swept at service start |
+| `automation.json`, `automation.owner` | the last pushed config snapshot and its owner SID |
+| `dns_state.json` | the DNS settings from before an override (per user in `%APPDATA%` in direct mode) |
+| `logs\service.log` | the only folder normal users may read |
+| `scripts\`, `update\` | approved scripts and elevated updates ([section 15](#15-security-model)) |
+
+`CheckInstallFolder` runs at install and at every service start: the program folder, every parent, the exe and the DLLs must not be changeable by non-administrators, and no part may be a junction.
+
+### Features built on the service
+
+- **Connect by name.** The window sends the name, the SHA-256 of the base config and the split intent. The service answers `stale` when it has another config or none; the window then pushes it (`store.put`) and asks again. `StoredConnect.Run` applies the split rewrite, validates and stages the file. `MainWindow.PruneServiceStore` removes configs of deleted tunnels.
+- **Timed DNS override.** `DnsHoldKeeper` keeps the profile, the interfaces and an absolute UTC end, and restores 3 s after the end, so a running window can end it first and re-apply automation. Every manual DNS action cancels it. It does not survive a service restart.
+- **Bypass without the window.** `BypassClient` asks the window through `CommandPipe`; with no window it reads the user's config, builds a `BypassPlan` and calls `dns.apply` + `dns.hold`.
+- **Start with Windows.** With the service a per-user Run entry, without it the elevated scheduled task; `ApplyAutostart` keeps exactly one of them.
+- **Installing over a running copy.** `InstallFiles.CopyOverwriting` renames a locked file to `name.old-<stamp>` and copies the new one in; leftovers go at the next start.
+- **Updates.** The updater compares the zip with the release's `MasselGUARD-<arch>.zip.sha256` and changes nothing when the file is missing, malformed or different.
+
+### Headless automation
+
+`AppConfig.HeadlessAutomation` (Settings > Automation, off by default) needs the service.
+
+- **Window:** renews a 20 s `UiLease` every 5 s (`auto.lease`), and pushes the config snapshot at startup and 1.5 s after every save (`auto.push`; `AutomationSnapshot.TryParse` drops inline configs, file paths and invalid names). The decrypted tunnel configs follow only when the feature is on.
+- **Service:** `HeadlessHost` checks every 2 s. Feature on and the lease lapsed: it takes over; a live lease: it hands back. On takeover the tunnels are not re-evaluated for the network that is already there, so a manual disconnect before closing stays. DNS is applied once. After that each network change goes through the pure `HeadlessPlanner`, and a connect through `StoredConnect.Run`. A failed automatic connect is retried ([section 4](#4-rule-evaluation)) and the block of kill switch mode Always is put back.
+- **Exit:** with the feature on, `App.OnExit` leaves tunnels and kill switch in place.
+- **Owner:** the first user who turns it on (`automation.owner`); other non-administrators cannot push, renew or release.
+- **Not done headless:** history, toasts, data caps, schedules, scripts, auto-reconnect. Nearby Wi-Fi and public IP conditions are unknown there, so rules that use them do not match.
+- **Gaps by design:** it acts on changes only, and a network change in the 20 s between a crashed window's last heartbeat and the takeover is handled by nobody.
+
+### Security review
+
+Reviewed twice before 5.0 (2026-10-06), and extended for 7 (#70, #71). **Threat:** a local non-administrator, or a program running as one, tries to get SYSTEM rights, to change network settings of the whole machine, or to read private keys. Remote callers are kept out by the pipe; administrators are out of scope.
+
+| Risk found | Protection |
+|---|---|
+| The service runs from a folder users can write to | `CheckInstallFolder`; the refusal names who has write access. At an elevated install, a program file whose only untrusted principal is the installing account itself (a file moved into the folder, #65) is reset to the folder's rights and checked again |
+| `%ProgramData%\MasselGUARD` made beforehand by a user | `SecureFolders.Ensure`, used by the installer and the service for every data folder |
+| Too much power for allowed users | Kill-switch cleanup never lowers a policy the service did not raise; DNS only on connected physical adapters; services MasselGUARD did not create are left alone; catch-all bypass ranges refused; a stored tunnel belongs to the user who stored it |
+| Headless automation follows any user's snapshot | One owner; name and foreign-service checks before any connect or disconnect |
+| `config.json` decides what runs elevated (#70) | Scripts run only when approved by hash, from a protected copy ([section 8](#8-prepost-scripts)); the install folder is read from HKLM only |
+| The updater ran a batch from `%TEMP%` (#71) | A random folder under `%ProgramData%\MasselGUARD\update\` |
+
+### Accepted risks
+
+- **An allowed user can connect any tunnel config and set DNS on real adapters.** That is the VPN feature itself, and a tunnel changes the routes of the whole machine. Administrators decide who is allowed (`service allow|deny|users`).
+- **The update checksum is not a signature.** It protects against corrupt or swapped downloads, not against someone who controls the GitHub release. That would need code-signing.
+- **The first user to enable headless automation owns it.** An allowed user can do that before the intended one; an administrator can replace the snapshot.
+- **Direct mode with Start with Windows equals running MasselGUARD without UAC for that account.** The task starts it elevated without a prompt, and it reads `config.json`, which any program of that user can change. Scripts, the install folder and the update are protected (table above); other settings, such as which tunnel connects, DNS and rules, are not. Use the service when the account must not get elevated actions without a prompt.
+- **When the service is stopped or removed**, tunnels it connected keep running unmanaged and its kill-switch rules stay until it starts again. The limits of headless automation are listed above.
+
+### Manual test plan
+
+For a real machine with MasselGUARD installed in Program Files. Run it in this order after any change to the service path.
+
+1. **Install.** Settings > Startup > Background service > Install service (one UAC prompt). Status says running; `MasselGUARDcli service status` agrees. Start MasselGUARD: the activity log (Debug level) shows `Back-end: MasselGUARD service`.
+2. **No UAC.** Start the exe from Explorer as a normal user: no UAC prompt. `sc stop MasselGUARDsvc` (admin) and start again: UAC prompt and direct mode as in 4.6. Diagnostics says "not elevated, using the service" in service mode.
+3. **Tunnels.** Connect/disconnect, with and without the kill switch, with a split-tunnel tunnel; edit the config and reconnect (new config used); delete a tunnel (its `.tun` disappears at the next prune); `tunnels\temp` next to the exe stays empty.
+4. **DNS.** Apply a DNS profile; start a 5-minute bypass, close the window from the tray: DNS stays on the bypass resolver; reopen: countdown continues; close and wait: DNS restored about 3 s after the end; Stop now: restored at once.
+5. **Bypass without a window.** Close MasselGUARD, `MasselGUARDcli dns bypass 30` as a normal user: DNS switches and returns after about 33 s; `stop` and `toggle` work; the Explorer right-click entries do the same without any terminal window (an error, for example no bypass profile marked, shows a message box).
+6. **Autostart.** Start with Windows on: no restart prompt, `reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v MasselGUARD` shows the exe; sign out/in: starts without UAC and uses the service. Enable it first without the service, then install the service: the old task is replaced by the Run entry.
+7. **Headless automation.** Feature on, one SSID rule (tunnel A on network X, empty tunnel on Y). Exit MasselGUARD from the tray: tunnel A stays up and `logs\service.log` says the service took over; switch to Y: disconnected; back to X: connected; reopen the window: "handed back". Feature off: exit disconnects tunnels as before.
+8. **Install and update with things in use.** Install over a copy while the service and a tunnel run: succeeds, `*.old-*` leftovers disappear later. Update with a tunnel connected: needs two releases, the newer one with its `.sha256` assets; also try a release without them (the update must be refused with the message) .
+9. **Folder rules.** Registering the service from a user-writable folder (for example `C:\MasselGUARD` created in Explorer) fails with the folder message; as a standard user `mkdir C:\ProgramData\MasselGUARD` before the first install: the installer moves it aside.
+10. **Users.** `service allow --user OTHER`, then as OTHER: the service answers; OTHER cannot overwrite your stored tunnel or push automation; `service users` lists who is allowed.
+11. **Uninstall.** Remove service (button): the app asks to restart and runs in direct mode. Uninstall MasselGUARD with the service installed: both go.
 
 ---
 
@@ -996,7 +1106,7 @@ Direct mode does this in `TunnelService.Connect`. In service mode and headless a
 
 The service is part of the same executable, so window and service must be the same version for the preference to apply.
 
-Over `tunnel.connectstored` the lookup warnings come back in `Warnings` and a refusal in `Error`; the service's notes are not returned, and the window logs the addresses. User-facing explanation: [`EndpointIpVersion.md`](../EndpointIpVersion.md).
+Over `tunnel.connectstored` the lookup warnings come back in `Warnings` and a refusal in `Error`; the service's notes are not returned, and the window logs the addresses. User-facing explanation: [`MANUAL.md`](MANUAL.md#endpoint-ip-version-ipv4-or-ipv6).
 
 ### Re-checking a running tunnel's endpoint
 
@@ -1021,3 +1131,50 @@ WireGuard tunnels and DNS automation are two independent modules (since 4.2.0), 
 - The engines check the flags too: `RuleEngine` returns no tunnel action without `EnableTunnels`, `DnsPolicy` no DNS action without `EnableDns`. A stored rule can therefore never act for a module that is off.
 - The flags gate the GUI and the automation. CLI tunnel commands still work when called directly.
 - Layout: `MainWindow.UpdateContentLayout` (called by `ApplyFeatureVisibility`) places the lists; `SettingsWindow.ApplyFeatureTabVisibility` and `ApplyFeatureStubs` handle Settings.
+
+---
+
+## 48. Network identity
+
+How a rule or a trusted-network entry recognizes a network. Wi-Fi, wired and mobile broadband networks are described by the same `NetworkIdentity` (`Models/NetworkIdentity.cs`), built by `Services/NetworkMonitor` from adapter properties only, with no outbound request. `Services/NetworkMatcher` holds the pure logic.
+
+| Field | Source |
+|---|---|
+| `Kind` | `wifi`, `wired` or `mobile` (WWAN, #82) |
+| `Ssid`, `IsOpen` | WLAN API; Wi-Fi only |
+| `DnsSuffix` | the connection's DNS suffix from DHCP, lower case |
+| `GatewayMac` | ARP lookup of the default gateway, only when a rule or trusted entry needs it ([section 3](#3-wifi-monitoring)); IPv4 gateways only |
+| `Subnets` | the adapter's addresses as CIDRs; IPv6 `/128` addresses are skipped because they rotate |
+| `RouteMetric` | used only to pick the primary network |
+
+**Primary network** (`AppConfig.PrimaryNetworkMode`): `windows` (default, the best default route), `wired` or `wifi` first. The tunnel is one decision for the primary network. DNS is decided per adapter, so when Windows switches from Wi-Fi to a cable the other adapter already has its DNS.
+
+**Matching.** An SSID must be equal, ignoring case. A DNS suffix also matches its subdomains (`corp.example.com` matches `eu.corp.example.com`). A gateway MAC that is not resolved yet never matches, also not with "is not"; right after a link comes up the lookup is tried again after 1 and 3 s. A subnet matches when a subnet of the adapter lies inside it. All conditions of a rule must hold on the **same** adapter. "Or" is another row in the table.
+
+**Order.** The rules table is the only order: the first match from the top wins. A separate priority per match type was built and removed, because one visible order is easier to follow than a hidden second one. Advice for ordering rows: a **gateway MAC** identifies one router and belongs above an **SSID**, which is only a name that others reuse; a **subnet** such as `192.168.1.0/24` is used by many networks and belongs last.
+
+**Trusted list.** `AppConfig.TrustedNetworks` stays a list of strings. A bare string is an SSID; `suffix:`, `mac:`, `subnet:` and `publicip:` select the other types. `nearby:` entries are ignored ([section 4](#4-rule-evaluation)).
+
+**Changes.** WLAN notifications and Windows' network change events lead to one new snapshot after `NetworkSettleMs`. A snapshot equal to the last one does nothing, so our own tunnel coming up never looks like another network.
+
+**A rule from the current network.** `NetworkMatcher.SuggestConditions` proposes the one condition that is least likely to break: SSID on Wi-Fi; DNS suffix, else gateway MAC, else subnet on a cable; the connection type on mobile broadband. Never the adapter's own MAC.
+
+**Not a security boundary.** Whoever controls a network can fake its name, suffix and router MAC. Matching is for convenience.
+
+---
+
+## 49. Self-test
+
+`MasselGUARDcli selftest` runs the built-in checks of the pure logic. The app and the CLI share that code, so both are covered. It needs no administrator rights, is not listed in `help`, never connects a tunnel and writes only temporary test files. Exit code `0` = everything passed, `1` = at least one failure, each printed as `FAIL <suite> <description>`. *Settings > Diagnostics > Tester* runs it too. For 7 it reported 1286 or 1287 passed on Windows.
+
+| Area | Suites |
+|---|---|
+| Rules and networks | NetworkMatcher, NetworkMonitor, RuleEngine, RuleTester, RuleSimulator, GroupScope, ConnectRetry, PublicIpProbe |
+| DNS | DnsPolicy, DnsService (with a fake `netsh`), DnsServerList, DnsProbe, DnsHoldKeeper, TempOverride, BypassPlan, BypassClient |
+| Tunnels | CidrMath, Backend (split rewrite), Export, WireGuardConf, EndpointResolver, EndpointRefresher, KillSwitch (with a fake firewall) |
+| Service and security | PrivilegedOps, PrivilegedRpc, TunnelStore, SecureFolders, HeadlessPlanner, ScriptApproval, AutostartRunKey, InstallFiles, CommandPipe |
+| Other | ConfigService, UpdateChecker, Shortcut, SvgPathReader, ProcessCapture |
+
+**Not covered:** the GUI, a real tunnel, the real firewall and `netsh`, the installed service (manual test plan in [section 45](#manual-test-plan)), a real Wi-Fi scan, managed presets, history files and the language files. When a rule does not fire although the self-test passes, look at the data: use **Test rule** or **Advanced test**.
+
+**Adding a check.** Each suite is a static `RunSelfTest()` (or `SelfTest()`) in the source file of that name, returning `(passed, failed, failures)`. Add the check there with a short English description. A new suite also needs a line in `CmdSelfTest` in `Cli/CliRunner.cs` (the call, the `FAIL` printing and both totals), and a row in the table above. A new shared `Services/*.cs` file must be listed in `MasselGUARDcli.csproj`.

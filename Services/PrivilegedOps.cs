@@ -5,7 +5,7 @@ using MasselGUARD.Models;
 
 namespace MasselGUARD.Services
 {
-    // Phase 0 of the service back-end (docs/dev/ServiceBackend-Design.md): the operations that need
+    // Phase 0 of the service back-end (docs/Reference.md section 45): the operations that need
     // administrator rights, behind small interfaces. Arguments are plain data so a later pipe
     // proxy can carry them. WPF-free and CLI-shared.
 

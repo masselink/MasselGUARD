@@ -1,10 +1,10 @@
 ## v7 - Dual-stack Dolphin
 
-You can now choose whether a tunnel reaches its server over **IPv4 or IPv6**, have a tunnel that stops answering try **another server address**, and use the **kill switch** with endpoints given as a host name. [Endpoint IP version explained](EndpointIpVersion.md).
+You can now choose whether a tunnel reaches its server over **IPv4 or IPv6**, have a tunnel that stops answering try **another server address**, and use the **kill switch** with endpoints given as a host name. [Endpoint IP version explained](MANUAL.md#endpoint-ip-version-ipv4-or-ipv6).
 
 ### Re-check the server address
 - **New setting, off by default** (Settings > WireGuard): when a tunnel with a host name endpoint sends data and nothing comes back, another address of the server is tried without disconnecting, for example after moving to a network without IPv6.
-- Works while MasselGUARD is running, also in the tray. A full tunnel can only try the addresses known when it connected. [Details and limits](EndpointIpVersion.md#re-check-the-server-address).
+- Works while MasselGUARD is running, also in the tray. A full tunnel can only try the addresses known when it connected. [Details and limits](MANUAL.md#re-check-the-server-address).
 - `MasselGUARDcli info` shows the address, last handshake and byte counts of a running tunnel.
 
 ### Endpoint IP version
@@ -426,4 +426,4 @@ It plays correctly with the **kill switch**: in *Exclude* mode the excluded rang
 
 ---
 
-Older versions (3.9.5 and before): [release notes archive](WHATSNEW-archive.md).
+Older versions (3.9.5 and before): see the [releases on GitHub](https://github.com/masselink/MasselGUARD/releases).

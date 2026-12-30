@@ -6,7 +6,7 @@ namespace MasselGUARD.Models
 {
     /// <summary>
     /// A named DNS resolver that automation rules point at (see
-    /// <c>docs/dev/DnsAutomation-Design.md</c>). Applied to the physical adapter's TCP/IP
+    /// <c>docs/Reference.md</c> section 44). Applied to the physical adapter's TCP/IP
     /// settings - independent of any tunnel. WPF-free (the CLI globs <c>Models\*.cs</c>);
     /// <see cref="ObservableObject"/> lives in <c>Infrastructure</c>, which the CLI shares.
     /// </summary>

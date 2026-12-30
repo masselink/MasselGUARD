@@ -241,18 +241,89 @@ Select a tunnel and use **Export** to hand it to another device or keep a backup
 
 ### Endpoint IP version (IPv4 or IPv6)
 
-When the endpoint is a host name with both an IPv4 and an IPv6 address, WireGuard uses IPv4. **Endpoint IP version** changes that for local tunnels. Set it globally under Settings > WireGuard; each tunnel, on the Fields tab, follows that (**Use global setting**, the default) or has its own choice:
+*New in 7.* When your server's host name has both an IPv4 and an IPv6 address, WireGuard uses IPv4. **Endpoint IP version** changes that for local tunnels. Set it globally under Settings > WireGuard; each tunnel follows that (**Use global setting**, the default) or has its own choice under **Endpoint** on the **Fields** tab. IPv6 can help when your IPv4 connection is behind carrier-grade NAT, or when the server is faster or easier to reach over IPv6.
 
-- **WireGuard default (IPv4 first)** - the behaviour above.
-- **Prefer IPv6** - IPv6 when the name has such an address and this PC has a route to it, otherwise IPv4, with a warning in the log.
-- **IPv6 only** - IPv6, or no connection: the log says that the setting prevents connecting.
-- **Let Windows decide** - the first address in the order Windows returns.
+This is about how the encrypted packets travel to the server, not about what goes through the tunnel: a tunnel that connects over IPv4 can still carry IPv6 traffic. That is decided by `Address` and `AllowedIPs`.
 
-The name is looked up when the tunnel connects. A route does not guarantee that the server can be reached over it: if the tunnel shows as connected but passes no traffic after choosing IPv6, switch back to the default. Companion tunnels are resolved by the WireGuard app, so the setting does not apply to them.
+| Choice | Which address is used |
+|---|---|
+| **Use global setting** (tunnels only) | Whatever the global setting says. This is what new and existing tunnels use. |
+| **WireGuard default (IPv4 first)** | IPv4 if the name has one, otherwise IPv6. This is how WireGuard works. |
+| **Prefer IPv6** | IPv6 if the name has one **and** this PC has a route to it, otherwise IPv4. The log warns when it uses IPv4. |
+| **IPv6 only** | IPv6 if the name has one and this PC has a route to it. Otherwise the tunnel **does not connect**, and the log says why. |
+| **Let Windows decide** | The first address in the order Windows returns. Windows ranks addresses by its own rules, which take your network into account. |
 
-**Re-check the server address when a tunnel stops answering** (Settings > WireGuard, off by default) keeps a host name endpoint working when you change networks or the server gets a new address: if data goes out and nothing comes back, another address of the server is tried without disconnecting. It works while MasselGUARD is running, also in the tray; see [the limits](EndpointIpVersion.md#re-check-the-server-address).
+The setting only matters for a **host name**, also with *IPv6 only*. If the endpoint is already an IP address (`203.0.113.5:51820` or `[2001:db8::5]:51820`), that address is used.
 
-How the choice is made, how it works with the kill switch and how to check which address is used: [Endpoint IP version explained](EndpointIpVersion.md).
+The name is looked up at every connect, also at an automatic reconnect, and the address goes into the temporary copy of the config that WireGuard reads. Your stored config keeps the host name. With the default choice and no kill switch MasselGUARD looks up nothing. If the lookup fails, WireGuard tries the name itself, IPv4 first; with **IPv6 only** the tunnel does not connect, and the log says why:
+
+> Not connecting: no usable IPv6 address for vpn.example.com. An IPv4 address is available, but the Endpoint IP version setting (IPv6 only) prevents connecting.
+
+**With the kill switch.** A firewall rule can only name IP addresses. So with the kill switch on, MasselGUARD looks up the name even with the default choice, uses that address for the tunnel and allows only that address (one per peer). If the name cannot be looked up, the log warns and the tunnel passes no traffic: disconnect and connect again once name lookup works.
+
+#### Re-check the server address
+
+A connected tunnel keeps sending to the address it started with. That address can stop working: you move from a network with IPv6 to one without it, or your server gets a new IP address (dynamic DNS). **Re-check the server address when a tunnel stops answering** handles this without disconnecting. It is **off** by default: Settings > WireGuard, in the same card as Endpoint IP version.
+
+It applies to local tunnels whose endpoint is a **host name**.
+
+**When it acts.** All of these must be true:
+
+- the tunnel has been sending for at least 30 seconds and nothing came back;
+- the last handshake is 150 seconds old or older, or it is from before a recent network change;
+- the PC has a network.
+
+An idle tunnel sends nothing, so it is left alone.
+
+**What it does**, in this order:
+
+1. It tries another address that the name had when you connected, following your Endpoint IP version choice and skipping addresses this PC has no route to.
+2. When those are used up, it looks the name up again and tries what is new.
+3. When nothing is left, it reconnects the tunnel, but only if auto-reconnect is on for it **and** the kill switch is off. Otherwise the log asks you to disconnect and connect again.
+
+After that it waits five minutes before another round. With the kill switch on, the firewall rule is updated to the new address before the switch. The log shows, at the **Normal** level:
+
+> vpn: No reply from vpn.example.com at 2001:db8::5; now trying 203.0.113.5.
+
+**Limits**
+
+- It works while MasselGUARD is running, also in the tray, for tunnels that the app connected after you turned the setting on. Not for `MasselGUARDcli connect`, automation by the background service after you have exited the app, tunnels that were already up when the app started, or companion tunnels.
+- A **full tunnel** (`AllowedIPs = 0.0.0.0/0`) that has stopped answering also blocks the new name lookup, so only the addresses saved at connect time can be tried. A new dynamic DNS address then needs a reconnect.
+- With the background service, the installed service must be the same version as the app.
+
+`MasselGUARDcli info <name>` shows each peer's current address, last handshake and byte counts for a running tunnel (elevated).
+
+#### Check which address is used
+
+Set the log level to **Enhanced** (Settings > Activity log), then connect.
+
+- Without the background service: `Endpoint vpn.example.com -> 2001:db8::5`
+- With the background service: `Endpoint address: 2001:db8::5`
+
+With **Prefer IPv6** and no usable IPv6 address, the log also warns, at the Normal level: `No usable IPv6 address for vpn.example.com; using IPv4.`
+
+With the kill switch on, you can look at the firewall rule in an elevated PowerShell:
+
+```powershell
+Get-NetFirewallRule -DisplayName 'MasselGUARD_KS_Allow_EP_*' | Get-NetFirewallAddressFilter
+```
+
+To see which addresses a name has:
+
+```powershell
+Resolve-DnsName vpn.example.com
+```
+
+A tunnel export with MasselGUARD settings carries the tunnel's own choice as a `# MasselGUARD-EndpointIpVersion:` line, which other WireGuard clients ignore.
+
+#### When it does not work
+
+| What you see | Likely cause and what to do |
+|---|---|
+| Connected, but no traffic after choosing IPv6 | A route exists but the server cannot be reached over it: the server does not listen on IPv6, or a firewall in between drops it. Switch back to the default, or turn on **Re-check the server address**, which tries the other addresses. |
+| Still IPv4 with **Prefer IPv6** | The name has no IPv6 (`AAAA`) record, or this PC has no IPv6 route. Check with `Resolve-DnsName`. |
+| The setting seems to have no effect, or `invalid endpoint IP version`, with the background service | The installed service is older than the app. Update it, for example by installing the new version over the old one. |
+| The setting is not shown | The tunnel is a companion tunnel. The WireGuard app resolves those itself. |
 
 ### Split tunneling
 

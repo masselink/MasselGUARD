@@ -16,9 +16,8 @@ MasselGUARD is a WireGuard client that also controls your DNS, and switches **bo
 |---|---|
 | **User manual** | [`docs/MANUAL.md`](docs/MANUAL.md) |
 | **CLI manual** | [`docs/CLIManual.md`](docs/CLIManual.md) |
-| **Release notes (all versions)** | [`docs/WHATSNEW.md`](docs/WHATSNEW.md) |
-| **Technical reference** | [`docs/dev/Reference.md`](docs/dev/Reference.md) |
-| **IPv4 or IPv6 to your server** | [`docs/EndpointIpVersion.md`](docs/EndpointIpVersion.md) |
+| **Release notes** | [`docs/WHATSNEW.md`](docs/WHATSNEW.md) |
+| **Technical reference** | [`docs/Reference.md`](docs/Reference.md) |
 | **Themes** (browse, install, make your own) | [MasselGUARD-themes](https://github.com/masselink/MasselGUARD-themes) |
 
 ---
@@ -64,7 +63,7 @@ Light and dark are both built in, and colours and section icons are themeable. I
 ### Tunnels
 - Connect / disconnect with live uptime, **groups** as colour-coded tabs, drag to reorder, pre/post scripts, and pre-flight config validation.
 - **Kill switch** per tunnel or global, via Windows Firewall, also from the command line; mode **Always** blocks traffic outside a tunnel from startup, also while no tunnel is connected. The log warns when Windows Firewall did not take it. Stale rules from a crash are cleaned up at startup.
-- **IPv4 or IPv6 to your server** - when the server's host name has both, keep WireGuard's IPv4-first choice, prefer IPv6, use IPv6 only or follow Windows, globally or per tunnel ([explained](docs/EndpointIpVersion.md)). Optionally, a tunnel that stops answering tries another server address without disconnecting.
+- **IPv4 or IPv6 to your server** - when the server's host name has both, keep WireGuard's IPv4-first choice, prefer IPv6, use IPv6 only or follow Windows, globally or per tunnel ([explained](docs/MANUAL.md#endpoint-ip-version-ipv4-or-ipv6)). Optionally, a tunnel that stops answering tries another server address without disconnecting.
 - **Auto-reconnect** after unexpected drops (3 attempts, backed off); intentional disconnects are never retried.
 - **Split tunneling** by IP range (every peer of a multi-peer config), and **data-usage caps** per day, week and month with bars or rings on each row (warn, or optionally disconnect at the cap).
 - **Export and import** a tunnel as plain, password-encrypted or QR, optionally with its MasselGUARD settings.
@@ -74,7 +73,7 @@ Light and dark are both built in, and colours and section icons are themeable. I
 - An optional **Windows service** does the privileged work (tunnels, DNS, kill switch), so MasselGUARD **starts without a UAC prompt**. One button installs it (Settings > Startup); without it everything works as before.
 - **Automation can keep running when the window is closed** (optional): the service applies your network rules for tunnels and DNS, for example before you sign in.
 - A timed DNS bypass keeps running if you close the window, and the Explorer right-click bypass works when MasselGUARD is not running.
-- Tunnel configs are kept in a machine-encrypted store only the system and administrators can read; the service refuses to run from a folder standard users can write to. See [`docs/dev/ServiceBackend-Design.md`](docs/dev/ServiceBackend-Design.md).
+- Tunnel configs are kept in a machine-encrypted store only the system and administrators can read; the service refuses to run from a folder standard users can write to. See [the technical reference](docs/Reference.md#45-service-back-end-50).
 
 ### History and diagnostics
 - **Activity timeline** of tunnel sessions, the primary network (Wi-Fi, wired or mobile) and DNS profiles over 24 h / 7 d / 31 d, with hover details and session navigation.
@@ -127,7 +126,7 @@ On Windows-on-ARM the ARM64 build is required for local tunnels. Not sure which 
 
 `MasselGUARDcli.exe` covers everything you need for scripting: `list`, `status`, `connect`, `disconnect`, `disconnect-all`, `info`, `import`, `delete`, `log`, `tunnel-history`, `wifi-history` / `network-history`, `check-update`, `version` and `help`. The read-only `dns status`, `network status` and `selftest`, and `dns bypass` (which hands the request to the running window), also run in a non-elevated terminal; everything that touches a tunnel needs Administrator. Flags: `--json`, `--quiet` / `-q`, `--group <name>`, `--active`. Exit codes: `0` success, `1` error, `2` already in the desired state.
 
-Service management: `service install|uninstall|status|allow|deny|users`. Full reference: [`docs/CLIManual.md`](docs/CLIManual.md). What `selftest` checks: [`docs/dev/CliSelfTest.md`](docs/dev/CliSelfTest.md).
+Service management: `service install|uninstall|status|allow|deny|users`. Full reference: [`docs/CLIManual.md`](docs/CLIManual.md). What `selftest` checks: [self-test](docs/Reference.md#49-self-test).
 
 ---
 
@@ -141,7 +140,7 @@ BUILD.bat x64              :: one architecture
 BUILD.bat x64 nozip run    :: quick test build, then start it
 ```
 
-Each architecture publishes natively (framework-dependent single file) into `dist\<arch>\` and is zipped to `dist\MasselGUARD-<arch>.zip`. A release needs **both** zips and their `.zip.sha256` files (the in-app updater refuses a release without them). The native DLLs for both architectures are in the repository (`wireguard-deps\<arch>\`); `tunnelbuild\tunnelbuild.bat` rebuilds or refetches them. All build options, the version-bump checklist and the architecture details are in [`CLAUDE.md`](CLAUDE.md) and [`docs/dev/Reference.md`](docs/dev/Reference.md).
+Each architecture publishes natively (framework-dependent single file) into `dist\<arch>\` and is zipped to `dist\MasselGUARD-<arch>.zip`. A release needs **both** zips and their `.zip.sha256` files (the in-app updater refuses a release without them). The native DLLs for both architectures are in the repository (`wireguard-deps\<arch>\`); `tunnelbuild\tunnelbuild.bat` rebuilds or refetches them. All build options, the version-bump checklist and the architecture details are in [`CLAUDE.md`](CLAUDE.md) and [`docs/Reference.md`](docs/Reference.md).
 
 ---
 
@@ -149,7 +148,7 @@ Each architecture publishes natively (framework-dependent single file) into `dis
 
 Tunnel configs are stored as individual DPAPI-encrypted `.conf.dpapi` files in `%APPDATA%\MasselGUARD\tunnels\` (current-user scope); `config.json` never contains key material. The plaintext temp file used while connecting is locked to SYSTEM, Administrators and the owner from the first byte and deleted within about 200 ms. `%APPDATA%\MasselGUARD\` is restricted to the current user. With the optional background service, tunnel configs are also kept in `%ProgramData%\MasselGUARD\tunnels\` (machine-scope DPAPI, readable only by SYSTEM and administrators), the service refuses to run from a folder standard users can write to, and updates are verified against a published SHA-256 checksum.
 
-**Without the background service (direct mode), Start with Windows means MasselGUARD runs elevated without a UAC prompt for that account.** The elevated app does not run anything from `config.json` (which any program of that user can change) without approval: pre/post scripts run elevated only when you approved them by saving the tunnel in the editor, and updates are unpacked in a folder only administrators can change. If the account must not get elevated actions without a prompt, use the background service. To report a security problem, see [`SECURITY.md`](SECURITY.md). The security review log is in [`docs/dev/ServiceBackend-Security.md`](docs/dev/ServiceBackend-Security.md).
+**Without the background service (direct mode), Start with Windows means MasselGUARD runs elevated without a UAC prompt for that account.** The elevated app does not run anything from `config.json` (which any program of that user can change) without approval: pre/post scripts run elevated only when you approved them by saving the tunnel in the editor, and updates are unpacked in a folder only administrators can change. If the account must not get elevated actions without a prompt, use the background service. To report a security problem, see [`SECURITY.md`](SECURITY.md). The security review and the accepted risks are in the [technical reference](docs/Reference.md#security-review).
 
 ---
 

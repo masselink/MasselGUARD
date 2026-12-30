@@ -371,7 +371,7 @@ namespace MasselGUARD.Services
             fw.Add(WgRule + tunnelName, iface: Models.TunnelName.Wire(tunnelName));   // the adapter's name has no spaces
 
             // Split exclude-mode: let the excluded destination ranges out past the global
-            // block so they reach the physical NIC instead of being dropped (design §6).
+            // block so they reach the physical NIC instead of being dropped (docs/Reference.md section 43).
             for (int i = 0; i < (bypassRanges?.Count ?? 0); i++)
             {
                 var range = bypassRanges![i]?.Trim();

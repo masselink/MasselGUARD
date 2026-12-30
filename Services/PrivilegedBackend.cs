@@ -6,7 +6,7 @@ using MasselGUARD.Models;
 namespace MasselGUARD.Services
 {
     /// <summary>
-    /// Picks the privileged back-end once at startup (docs/dev/ServiceBackend-Design.md decision 9):
+    /// Picks the privileged back-end once at startup (docs/Reference.md section 45):
     /// the MasselGUARD service when it is installed and answering, otherwise today's in-process
     /// "direct mode" (the app itself is elevated). GUI-side only.
     /// </summary>

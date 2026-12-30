@@ -36,7 +36,7 @@ namespace MasselGUARD.Services
             => EvaluateNetwork(cfg, NetworkMatcher.FromSsid(ssid, isOpenNetwork));
 
         /// <summary>
-        /// Evaluate what should happen for the PRIMARY network (docs/dev/NetworkIdentity-Design.md 2.3: the
+        /// Evaluate what should happen for the PRIMARY network (docs/Reference.md section 48: the
         /// tunnel is one global decision, so it follows one network; DNS is evaluated per adapter).
         /// Precedence (first match wins):
         ///   1. Manual mode / tunnels off → do nothing (all automation off).

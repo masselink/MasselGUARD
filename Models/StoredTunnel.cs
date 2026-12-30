@@ -88,7 +88,7 @@ namespace MasselGUARD.Models
         [System.Text.Json.Serialization.JsonIgnore] public int MonthlyUserCapMB => MonthlyUsesHistory ? 0 : MonthlyCapMB;
 
         // ── Split tunneling (4.0.0) ──────────────────────────────────────────
-        // See docs/dev/SplitTunneling-Design.md. Route/IP-based split is a pure
+        // See docs/Reference.md section 43. Route/IP-based split is a pure
         // AllowedIPs rewrite (Services/CidrMath.cs); per-app (SplitApps) is
         // reserved for a later WinDivert backend and is inert in 4.0.0.
         /// <summary>"off" (AllowedIPs verbatim) | "exclude" (full tunnel minus SplitRanges)

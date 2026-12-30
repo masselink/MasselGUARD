@@ -31,9 +31,9 @@ In scope: the MasselGUARD app (`MasselGUARD.exe`), the command line (`MasselGUAR
 
 Out of scope:
 
-- The risks listed as accepted in [`docs/dev/ServiceBackend-Security.md`](docs/dev/ServiceBackend-Security.md#accepted-risks-and-things-left-on-purpose), for example that a user the administrator allowed to use the service can connect tunnels and set DNS, that the update checksum comes from the same release as the zip (it is not a signature), and that in direct mode with Start with Windows the app runs elevated without a UAC prompt for that account.
+- The risks listed as accepted in the [technical reference](docs/Reference.md#accepted-risks), for example that a user the administrator allowed to use the service can connect tunnels and set DNS, that the update checksum comes from the same release as the zip (it is not a signature), and that in direct mode with Start with Windows the app runs elevated without a UAC prompt for that account.
 - Anything that already needs administrator rights on the PC.
 - Problems in WireGuard itself (`tunnel.dll`, `wireguard.dll`, the WireGuard for Windows app): report those to the [WireGuard project](https://www.wireguard.com/#contact).
 - Themes and DNS server lists from other repositories: report those in their own repository, unless MasselGUARD itself handles them unsafely.
 
-The security design and its review log are in [`docs/dev/ServiceBackend-Security.md`](docs/dev/ServiceBackend-Security.md).
+The security design and review are in the [technical reference](docs/Reference.md#45-service-back-end-50).

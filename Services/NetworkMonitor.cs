@@ -14,7 +14,7 @@ namespace MasselGUARD.Services
     /// <summary>
     /// Builds a <see cref="NetworkSnapshot"/> of the connected physical adapters (Wi-Fi, Ethernet, mobile broadband) from
     /// local adapter properties only: no outbound probe. WPF-free and shared with the CLI
-    /// (docs/dev/NetworkIdentity-Design.md sections 2.1 and 2.2). The pure decisions (primary selection,
+    /// (docs/Reference.md section 48). The pure decisions (primary selection,
     /// matching) live in <see cref="NetworkMatcher"/>; this class only gathers the facts.
     /// </summary>
     public static class NetworkMonitor
@@ -39,7 +39,7 @@ namespace MasselGUARD.Services
         /// the local segment, ARP timeout, IPv6). Successes are cached for a minute per adapter + network
         /// (<see cref="GatewayMacCache.KeyFor"/>), never by gateway address alone: two networks very often
         /// share 192.168.1.1, and a trusted <c>mac:</c> entry must not carry over to the next one (#74).
-        /// Failures are not cached, so the caller's retry (design section 6) really retries.</summary>
+        /// Failures are not cached, so the caller's retry (docs/Reference.md section 48) really retries.</summary>
         public static string? ResolveGatewayMac(IPAddress? gateway, string? adapterId = null, string? networkHint = null)
         {
             if (gateway == null || gateway.AddressFamily != AddressFamily.InterNetwork) return null;

@@ -9,7 +9,7 @@ using System.Text.Json;
 namespace MasselGUARD.Services
 {
     /// <summary>
-    /// The service's own copy of the tunnel configs (docs/dev/ServiceBackend-Design.md, decision 1). The per-user
+    /// The service's own copy of the tunnel configs (docs/Reference.md section 45). The per-user
     /// DPAPI files in %APPDATA% cannot be read by the LocalSystem service; this store lives under
     /// %ProgramData% (ACL: SYSTEM + Administrators) and is encrypted with the machine scope, so the service
     /// can connect a tunnel by NAME without the window sending the whole config every time. The window pushes

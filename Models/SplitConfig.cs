@@ -6,7 +6,7 @@ namespace MasselGUARD.Models
     /// <summary>
     /// A tunnel's split-tunneling intent, decoupled from <see cref="StoredTunnel"/> so a
     /// split-tunnel backend (<c>ISplitTunnelBackend</c>) never sees the whole model.
-    /// WPF-free and CLI-shared. See <c>docs/dev/SplitTunneling-Design.md</c> §3–4.
+    /// WPF-free and CLI-shared. See <c>docs/Reference.md</c> section 43.
     /// </summary>
     public sealed class SplitConfig
     {

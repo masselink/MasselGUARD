@@ -5,8 +5,8 @@ using Microsoft.Win32;
 namespace MasselGUARD.Services
 {
     /// <summary>
-    /// Per-user "start with Windows" through <c>HKCU\Software\Microsoft\Windows\CurrentVersion\Run</c> (docs/dev/
-    /// ServiceBackend-Design.md, phase 4). Needs no administrator rights, and the app then starts unelevated:
+    /// Per-user "start with Windows" through <c>HKCU\Software\Microsoft\Windows\CurrentVersion\Run</c> (docs/Reference.md
+    /// section 45). Needs no administrator rights, and the app then starts unelevated:
     /// with the MasselGUARD service the privileged work is done by the service, so the elevated scheduled task
     /// (RunLevel Highest, needs admin to register) is no longer required. Without the service the old
     /// scheduled task stays the mechanism. WPF-free and CLI-shared; the key path is injectable for the self-test.

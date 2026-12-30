@@ -69,7 +69,7 @@ namespace MasselGUARD.Services
             public string? PostDisconnectScript { get; set; }
             // Split tunneling (route/IP-based). Portable - it defines the tunnel's routing
             // intent, so it travels with an export. SplitApps is intentionally NOT carried
-            // (unused per-app placeholder in 4.0.0). See docs/dev/SplitTunneling-Design.md §10.
+            // (unused per-app placeholder in 4.0.0). See docs/Reference.md section 43.
             public string?       SplitMode   { get; set; }
             public List<string>? SplitRanges { get; set; }
             public string?       EndpointIpVersion { get; set; }

@@ -8,7 +8,7 @@ using System.Numerics;
 namespace MasselGUARD.Services
 {
     /// <summary>
-    /// Pure CIDR set-math for split tunneling (design §5). Computes an <b>effective</b>
+    /// Pure CIDR set-math for split tunneling (docs/Reference.md section 43). Computes an <b>effective</b>
     /// <c>AllowedIPs</c> list from a base list + a split mode + a set of ranges:
     ///
     /// <list type="bullet">
@@ -265,7 +265,7 @@ namespace MasselGUARD.Services
             public override int GetHashCode() => HashCode.Combine(IsV4, Prefix, Network);
         }
 
-        // ── Self-test (design §13 step 1; no test project in the repo) ─────────
+        // ── Self-test (no test project in the repo) ─────────
 
         /// <summary>Runs the built-in correctness suite. Returns (passed, failed, failure messages).
         /// Wired to the hidden CLI <c>selftest</c> command.</summary>

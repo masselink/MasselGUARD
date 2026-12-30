@@ -6,7 +6,7 @@ using MasselGUARD.Models;
 namespace MasselGUARD.Services
 {
     /// <summary>
-    /// Abstraction over the two split-tunneling mechanisms (design §4):
+    /// Abstraction over the two split-tunneling mechanisms (docs/Reference.md section 43):
     /// <list type="bullet">
     ///   <item><see cref="RouteBasedBackend"/> - 4.0.0. Rewrites the peer's <c>AllowedIPs</c>
     ///         so wireguard-NT programs the routes; no packet steering.</item>
@@ -22,7 +22,7 @@ namespace MasselGUARD.Services
         string ApplyToConfig(string plaintextConf, SplitConfig split);
 
         /// <summary>Ranges that must stay reachable off-tunnel while a kill switch is active
-        /// (the excluded set in exclude-mode). Empty for include/off. See design §6.</summary>
+        /// (the excluded set in exclude-mode). Empty for include/off. See docs/Reference.md section 43.</summary>
         IReadOnlyList<string> KillSwitchBypassRanges(SplitConfig split);
 
         /// <summary>Per-app steering hooks - no-ops for the route-based backend, implemented by
@@ -117,7 +117,7 @@ namespace MasselGUARD.Services
         public void OnConnected(string tunnelName, SplitConfig split) { }
         public void OnDisconnected(string tunnelName) { }
 
-        // ── Self-test (design §13 step 3; run via `MasselGUARDcli selftest`) ───
+        // ── Self-test (run via `MasselGUARDcli selftest`) ───
 
         /// <summary>Verifies the conf-rewrite integration end to end. Returns (passed, failed, msgs).</summary>
         public static (int passed, int failed, List<string> failures) SelfTest()

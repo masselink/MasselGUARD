@@ -12,7 +12,7 @@ namespace MasselGUARD.Services
 {
     /// <summary>
     /// Applies / reverts a DNS resolver on a physical network interface (see
-    /// <c>docs/dev/DnsAutomation-Design.md</c> §5). The pure precedence that decides *which*
+    /// <c>docs/Reference.md</c> section 44). The pure precedence that decides *which*
     /// resolver lives in <see cref="DnsPolicy"/>; this is the side-effecting half.
     ///
     /// Step 3 uses <c>netsh</c> for plain (Do53) IPv4/IPv6 - reliable across Win10/11 and

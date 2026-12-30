@@ -22,7 +22,7 @@ When a server's name has both an IPv4 and an IPv6 address, WireGuard for Windows
 If a tunnel connects but passes no traffic over IPv6, switch back to the default, or turn on the re-check below.
 
 **Re-check the server address (off by default)**
-When a tunnel with a host name endpoint stops answering, for example after moving to a network without IPv6, MasselGUARD can try another address of the server without disconnecting. Turn it on under Settings > WireGuard. It works while the app is running, also in the tray; see [the limits](docs/EndpointIpVersion.md#re-check-the-server-address).
+When a tunnel with a host name endpoint stops answering, for example after moving to a network without IPv6, MasselGUARD can try another address of the server without disconnecting. Turn it on under Settings > WireGuard. It works while the app is running, also in the tray; see [the limits](docs/MANUAL.md#re-check-the-server-address).
 
 **Kill switch**
 - **Fixed: the kill switch also blocked the tunnel itself.** Traffic through the tunnel now passes.
@@ -63,4 +63,4 @@ When a tunnel with a host name endpoint stops answering, for example after movin
 - **Kill switch mode Always:** you are offline until a tunnel connects, also on networks where your rules disconnect. If that is not what you want, use *Per tunnel* and turn the kill switch on for each tunnel.
 - Existing tunnels keep the default. Tunnels with the kill switch on and a host name endpoint now have the name looked up before connecting.
 
-Full explanation: [Endpoint IP version](docs/EndpointIpVersion.md). Full details: [WHATSNEW](docs/WHATSNEW.md) and the [manual](docs/MANUAL.md).
+Full explanation: [Endpoint IP version](docs/MANUAL.md#endpoint-ip-version-ipv4-or-ipv6). Full details: [WHATSNEW](docs/WHATSNEW.md) and the [manual](docs/MANUAL.md).

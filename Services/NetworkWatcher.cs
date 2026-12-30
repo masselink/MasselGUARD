@@ -7,7 +7,7 @@ namespace MasselGUARD.Services
     /// <summary>
     /// Turns the bursty Windows network-change events (cable plug/unplug, DHCP renew, dock, adapter
     /// up/down, our own tunnel adapters coming and going) into ONE debounced "network settled" signal
-    /// (docs/dev/NetworkIdentity-Design.md section 6). It carries no data: the subscriber takes a fresh
+    /// (docs/Reference.md section 48). It carries no data: the subscriber takes a fresh
     /// <see cref="MasselGUARD.Models.NetworkSnapshot"/> and compares it with the last one, so events
     /// that changed nothing decision-relevant cost nothing. WPF-free.
     /// </summary>

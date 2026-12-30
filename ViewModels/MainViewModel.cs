@@ -43,10 +43,10 @@ namespace MasselGUARD.ViewModels
 
         private string? _currentSsid;
 
-        // ── DNS automation (parallel axis; see docs/dev/DnsAutomation-Design.md §6) ──
+        // ── DNS automation (parallel axis; see docs/Reference.md section 44) ──
         /// <summary>Last-evaluated DNS action PER ADAPTER (keyed by adapter GUID), re-applied when a
         /// tunnel releases ownership of resolution. DNS is evaluated per adapter so a switch between
-        /// Wi-Fi and wired leaves no gap (docs/dev/NetworkIdentity-Design.md 2.3).</summary>
+        /// Wi-Fi and wired leaves no gap (docs/Reference.md section 48).</summary>
         private readonly Dictionary<Guid, DnsPolicy.DnsResult> _pendingDnsByGuid = new();
         /// <summary>True while ≥1 tunnel is active - the tunnel's own DNS/NRPT supersedes, so the
         /// pending DNS action is held off the physical NIC until it drops.</summary>
@@ -175,7 +175,7 @@ namespace MasselGUARD.ViewModels
 
         private System.Threading.Timer? _disconnectDebounce;
 
-        // ── Network identity (wired + Wi-Fi; docs/dev/NetworkIdentity-Design.md) ─────────────────
+        // ── Network identity (wired + Wi-Fi; docs/Reference.md section 48) ─────────────────
         private NetworkWatcher? _netWatcher;
         private readonly object _captureLock = new();
         private NetworkSnapshot _lastSnapshot = NetworkSnapshot.Empty;
@@ -395,7 +395,7 @@ namespace MasselGUARD.ViewModels
         }
 
         /// <summary>Snapshot for the settle path: when a MAC rule exists and a gateway MAC is still
-        /// unresolved right after a link came up, retry at +1 s and +3 s before deciding (design 6.3).</summary>
+        /// unresolved right after a link came up, retry at +1 s and +3 s before deciding (docs/Reference.md section 48).</summary>
         private NetworkSnapshot CaptureSettledSnapshot()
         {
             lock (_captureLock)
@@ -1060,7 +1060,7 @@ namespace MasselGUARD.ViewModels
             var active = TunnelList.FirstOrDefault(t => t.IsActive);
             ActiveTunnelName = active?.Name ?? Lang.T("StatusDisconnected");
 
-            // DNS resolver ownership (§6): while any tunnel is up, its own DNS/NRPT supersedes,
+            // DNS resolver ownership: while any tunnel is up, its own DNS/NRPT supersedes,
             // so DNS rules are held off the physical NIC. On the falling edge (tunnel released),
             // re-assert the current network's DNS rule.
             bool tunnelOwns = active != null;

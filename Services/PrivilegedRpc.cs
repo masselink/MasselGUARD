@@ -15,7 +15,7 @@ using MasselGUARD.Models;
 
 namespace MasselGUARD.Services
 {
-    // Phase 1 of the service back-end (docs/dev/ServiceBackend-Design.md): the RPC between the UI
+    // Phase 1 of the service back-end (docs/Reference.md section 45): the RPC between the UI
     // (RpcOps proxy) and the privileged service (RpcServer + RpcDispatcher). One JSON line per
     // request, one JSON line per reply, one connection per call. Every argument is validated
     // (RpcValidator) before anything touches the system. WPF-free and CLI-shared.

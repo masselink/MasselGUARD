@@ -84,7 +84,7 @@ namespace MasselGUARD.Models
             set { SetField(ref _ssid, value); OnPropertyChanged(nameof(SsidDisplay)); OnPropertyChanged(nameof(RuleName)); }
         }
 
-        // ── Network match (docs/dev/NetworkIdentity-Design.md, section 3.1) ────────────────────────
+        // ── Network match (docs/Reference.md section 48) ────────────────────────
         // A network rule (Kind "network", or "wifi" for rules saved before wired support) matches the
         // current network by one identity field. For MatchBy "ssid" the value is Ssid (kept for
         // compatibility, so existing rules and the dialog keep working untouched); for the other match
@@ -215,7 +215,7 @@ namespace MasselGUARD.Models
 
         /// <summary>
         /// Optional DNS profile id this rule applies, in parallel with its tunnel action
-        /// (see <c>docs/dev/DnsAutomation-Design.md</c>, Model C). "" = no DNS change;
+        /// (see <c>docs/Reference.md</c> section 44, Model C). "" = no DNS change;
         /// <see cref="DnsProfile.AutomaticId"/> = revert to DHCP; any other id = apply that
         /// profile. A rule with a DnsProfileId and an empty <see cref="Tunnel"/> is a
         /// DNS-only rule (no tunnel action).

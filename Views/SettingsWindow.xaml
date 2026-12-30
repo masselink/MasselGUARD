@@ -580,7 +580,7 @@
                                 </Grid>
                             </Border>
 
-                            <!-- Background service (docs/dev/ServiceBackend-Design.md) -->
+                            <!-- Background service (docs/Reference.md section 45) -->
                             <TextBlock Text="{Binding [SettingsServiceTitle], Source={x:Static local:Lang.Instance}}"
                                        Style="{StaticResource SettingsSectionHeader}"/>
                             <Border Style="{StaticResource SettingsCard}" Margin="0,0,0,16">
