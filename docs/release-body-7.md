@@ -39,9 +39,9 @@ When a tunnel with a host name endpoint stops answering, for example after movin
 
 **Other fixes**
 - **No administrator prompt at every start** when the background service is installed: the service refused users who were on its list.
-- **Mobile broadband (LTE/5G) counts as a network**, so "untrusted network" rules and the default action apply on mobile data (#82).
+- **Mobile broadband (LTE/5G) counts as a network**, so "untrusted network" rules and the default action apply on mobile data (#82). *Tested using emulation, not on real hardware.*
 - **A trusted router MAC no longer carries over** to the next network with the same router address (#74).
-- **DNS on an unplugged adapter is restored when it comes back** instead of being forgotten; failed DNS changes are logged as warnings, and an adapter without IPv6 is handled correctly (#77).
+- **DNS on an unplugged adapter is restored when it comes back** instead of being forgotten; failed DNS changes are logged as warnings, and an adapter without IPv6 is handled correctly (#77). *Tested using emulation, not on real hardware.*
 - **Split tunneling applies to every peer** of a multi-peer config, not only the first (#83).
 - **A damaged settings file is no longer replaced without asking** (#79): MasselGUARD keeps a copy and asks whether to quit or start with defaults; settings are written safely, so a crash cannot leave half a file.
 - **Overnight schedules use the right day after midnight** (#81): a Monday to Friday 22:00-06:00 rule now runs on Saturday morning, not on Monday morning.
@@ -51,7 +51,7 @@ When a tunnel with a host name endpoint stops answering, for example after movin
 **Automation**
 - **Fixed: a DNS-only rule disconnected the tunnel.** A rule with a DNS profile and no tunnel now only changes DNS; the next matching rule, the trusted-network rules or the default action decide the tunnel.
 - A failed automatic connect is tried again, with waits growing from 5 seconds up to 5 minutes, as long as you stay on that network.
-- **Nearby Wi-Fi in rules** (#86, off by default, Settings > Automation): a rule can check that a Wi-Fi network is in range, for example the office Wi-Fi while you are on a cable at your desk. Needs Location on Windows 11; when the list cannot be read the rule does not match and the next rule or the default decides. Because anyone can broadcast a Wi-Fi name, a nearby condition is only used to connect a tunnel or set DNS, never to disconnect or to trust a network.
+- **Nearby Wi-Fi in rules** (#86, off by default, Settings > Automation): a rule can check that a Wi-Fi network is in range, for example the office Wi-Fi while you are on a cable at your desk. Needs Location on Windows 11; when the list cannot be read the rule does not match and the next rule or the default decides. Because anyone can broadcast a Wi-Fi name, a nearby condition is only used to connect a tunnel or set DNS, never to disconnect or to trust a network. *Tested using emulation, not on real hardware.*
 - **Automation per tunnel group** (#85, off by default, Settings > Automation): connecting a tunnel stops only the other tunnels of its group, so tunnels of different groups can run side by side; a rule without a tunnel stops the group you choose; groups you untick are left to you.
 - **Public IP address in rules** (#87, off by default, Settings > Automation): recognise a network by the address the internet sees, asked at an https address you enter, once per network and only while no tunnel is up. Unknown means no match, and "is not" cannot be used.
 
